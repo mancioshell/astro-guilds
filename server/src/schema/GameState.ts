@@ -72,6 +72,8 @@ export const GameEventState = schema({
   playerId: t.string().default(""),
   message: t.string(),
   role: t.string<RoleId | "">().default(""),
+  roleChoice: t.boolean().default(false),
+  roleBenefit: t.string().default(""),
 }, "GameEventState");
 export type GameEventState = SchemaType<typeof GameEventState>;
 

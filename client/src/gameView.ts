@@ -18,7 +18,7 @@ export function isSimultaneousPhase(game: GameView): boolean {
 }
 export type PublicShip = Omit<CargoShip, "resource"> & { resource: Resource | "" };
 export type PublicRole = Omit<RoleCard, "chosenBy"> & { chosenBy: string };
-export type PublicEvent = Omit<GameEvent, "playerId" | "role"> & { playerId: string; role?: RoleId | "" };
+export type PublicEvent = Omit<GameEvent, "playerId" | "role" | "roleChoice"> & { playerId: string; role?: RoleId | ""; roleChoice?: boolean };
 
 export interface ChatEntry {
   id: number;

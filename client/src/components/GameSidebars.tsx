@@ -1,4 +1,4 @@
-import { Bot, Crown, Layers3, MessageCircle, Satellite, ScrollText, Send, Trophy, Users, Warehouse } from "lucide-react";
+import { Bot, Crown, Layers3, MessageCircle, Satellite, ScrollText, Send, Sparkles, Trophy, Users, Warehouse } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CHAT_MAX_LENGTH } from "../../../shared/protocol.js";
 import { STANDARD_BOT_PROFILE } from "../../../shared/bots.js";
@@ -65,6 +65,15 @@ const clock = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-dig
 
 function eventRows(game: GameView) {
   const guilds = new Map(game.players.map((player, index) => [player.id, { name: player.name, color: PLAYER_COLORS[index] ?? PLAYER_COLORS[0] }]));
+  const benefitsByRole = new Map<string, string[]>();
+  const eventKey = (round: number, role: RoleId, playerId: string) => `${round}/${role}/${playerId}`;
+  for (const event of game.events) {
+    if (!event.role || !event.roleBenefit || !event.playerId) continue;
+    const key = eventKey(event.round, event.role, event.playerId);
+    const benefits = benefitsByRole.get(key) ?? [];
+    benefits.push(event.roleBenefit);
+    benefitsByRole.set(key, benefits);
+  }
   let round = 0;
   let previousRole: RoleId | undefined;
   return game.events.map((event) => {
@@ -80,16 +89,26 @@ function eventRows(game: GameView) {
     const role = event.role || (actor && prefix && event.message.startsWith(prefix) ? previousRole : undefined);
     const appearance = role ? ROLE_VISUALS[role] : undefined;
     const Icon = appearance?.icon;
-    return <div className="event-row" key={event.id}>
+    const choice = Boolean(event.roleChoice || selected);
+    const benefits = choice && role ? benefitsByRole.get(eventKey(event.round, role, event.playerId)) ?? []
+      : event.roleBenefit ? [event.roleBenefit] : [];
+    return <div className="event-row" key={event.id} data-role-choice={choice} style={choice && appearance ? tone(appearance.color) : undefined}>
       <span className="event-round">R{event.round}</span>
       <div className="event-action">
         {(actor || role) && <div className="event-tags">
-          {actor && <strong className="event-tag" style={tone(actor.color)}>{actor.name}</strong>}
+          {actor && <strong className="event-tag" style={tone(actor.color)}>
+            {choice && <Crown size={13} aria-hidden="true" />}{actor.name}
+          </strong>}
           {role && appearance && <span className="event-tag" style={tone(appearance.color)}>
             {Icon && <Icon size={12} aria-hidden="true" />}{ROLE_NAMES[role]}
           </span>}
         </div>}
-        <p>{message}</p>
+        <p>{event.roleChoice ? "Ha scelto il ruolo" : message}</p>
+        {benefits.length > 0 && <div className="event-tags" role="group" aria-label="Benefici ottenuti">
+          {benefits.map((benefit, index) => <span className="event-tag event-benefit" key={`${benefit}/${index}`}>
+            <Sparkles size={12} aria-hidden="true" />{benefit}
+          </span>)}
+        </div>}
       </div>
     </div>;
   });

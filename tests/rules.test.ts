@@ -455,25 +455,39 @@ test("rinunciare a un bonus lascia validi ruolo, costruzione, vendita e carico",
   const card = initial.roles.find(({ id }) => id === "researcher-1")!;
   card.credits = 2;
   const staged = play(initial, { kind: "chooseRole", role: "researcher-1" });
-  assert.equal(play(staged, { kind: "confirmRole", waiveBonus: true }).players[0]!.credits, 5);
-  assert.equal(play(staged, { kind: "confirmRole" }).players[0]!.credits, 6);
+  const waived = play(staged, { kind: "confirmRole", waiveBonus: true });
+  const claimed = play(staged, { kind: "confirmRole" });
+  assert.equal(waived.players[0]!.credits, 5);
+  assert.equal(claimed.players[0]!.credits, 6);
+  assert.deepEqual(waived.events.flatMap(({ roleBenefit }) => roleBenefit ? [roleBenefit] : []), ["+2 Crediti dalla carta"]);
+  assert.deepEqual(claimed.events.flatMap(({ roleBenefit }) => roleBenefit ? [roleBenefit] : []),
+    ["+2 Crediti dalla carta", "+1 Credito · Ricercatore"]);
 
   const start = createGame(seats(2), 33);
   start.players[0]!.goods.energy = 2;
   const construction = play(start, { kind: "chooseRole", role: "engineer" });
   const build = { kind: "build", building: "tradeModule", slot: 0 } as const;
-  assert.equal(play(construction, { ...build, waiveBonus: true }).players[0]!.credits, 2);
-  assert.equal(play(construction, build).players[0]!.credits, 3);
+  const fullPrice = play(construction, { ...build, waiveBonus: true });
+  const discounted = play(construction, build);
+  assert.equal(fullPrice.players[0]!.credits, 2);
+  assert.equal(discounted.players[0]!.credits, 3);
+  assert.equal(fullPrice.events.at(-1)?.roleBenefit, undefined);
+  assert.equal(discounted.events.at(-1)?.roleBenefit, "−1 Credito sul costo");
 
   const trade = play(start, { kind: "chooseRole", role: "merchant" });
   const sold = play(trade, { kind: "sell", resource: "energy", waiveBonus: true });
   assert.equal(sold.players[0]!.credits, 3);
   assert.deepEqual(sold.market, ["energy"]);
+  assert.equal(sold.events.at(-1)?.roleBenefit, undefined);
+  assert.equal(play(trade, { kind: "sell", resource: "energy" }).events.at(-1)?.roleBenefit, "+1 Credito sulla vendita");
   const shipping = play(start, { kind: "chooseRole", role: "commander" });
   const loaded = play(shipping, { kind: "loadCargo", resource: "energy", shipId: 0, waiveBonus: true });
   assert.equal(loaded.players[0]!.prestige, 2);
   assert.equal(loaded.shippingPrivilegeAvailable, false);
   assert.equal(loaded.ships[0]!.loaded, 2);
+  assert(!loaded.events.some(({ roleBenefit }) => roleBenefit));
+  assert(play(shipping, { kind: "loadCargo", resource: "energy", shipId: 0 }).events
+    .some(({ roleBenefit }) => roleBenefit === "+1 VP · prima spedizione"));
 });
 
 test("ogni bonus può essere rifiutato separatamente nella vendita e nella spedizione", () => {
@@ -865,14 +879,17 @@ test("il registro associa la gilda e il ruolo alla scelta e alle azioni successi
   let game = play(createGame(seats(2), 21), { kind: "chooseRole", role: "explorer" });
   assert.equal(game.events[0]!.role, undefined);
   assert.deepEqual(game.events.at(-1), {
-    id: 2, round: 1, playerId: "p0", role: "explorer", message: "Pilota 0 sceglie Esploratore.",
+    id: 2, round: 1, playerId: "p0", role: "explorer", roleChoice: true, message: "Pilota 0 sceglie Esploratore.",
   });
   game = play(game, { kind: "exploreMine", slot: 1 });
   game = play(game, { kind: "exploreOffer", index: 0, slot: 1 });
   assert.deepEqual(game.events.slice(-2).map(({ playerId, role }) => [playerId, role]), [["p0", "explorer"], ["p1", "explorer"]]);
   const state = new GameState();
   syncGameState(state, game);
+  assert.equal(state.events[1]?.roleChoice, true);
+  assert.equal(state.events[2]?.roleBenefit, "Miniera al posto del Settore");
   assert.equal(state.events.at(-1)?.role, "explorer");
+  assert.equal(state.events.at(-1)?.roleBenefit, "");
 });
 
 test("i bot valutano lo spazio che resta al Produttore secondo l’ordine delle prossime scelte", () => {

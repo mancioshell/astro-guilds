@@ -152,8 +152,11 @@ export function createGame(
   return game;
 }
 
-function logEvent(game: GamePosition, message: string, playerId: string | null = null, role = game.activeRole): void {
-  game.events.push({ id: game.nextEventId++, round: game.round, playerId, message, ...(role ? { role } : {}) });
+function logEvent(
+  game: GamePosition, message: string, playerId: string | null = null,
+  { role = game.activeRole, ...details }: Pick<GameEvent, "roleChoice" | "roleBenefit"> & { role?: RoleId | null } = {},
+): void {
+  game.events.push({ id: game.nextEventId++, round: game.round, playerId, message, ...(role ? { role } : {}), ...details });
   if (game.events.length > MAX_EVENTS) game.events.shift();
 }
 
@@ -170,7 +173,7 @@ export function assignSeatToBot(game: GamePosition, playerId: string): GamePosit
   position.revision++;
   player.isBot = true;
   if (position.activeSeat === seat) position.pendingRole = null;
-  logEvent(position, `Un bot prende il comando della plancia di ${player.name}.`, player.id, null);
+  logEvent(position, `Un bot prende il comando della plancia di ${player.name}.`, player.id, { role: null });
   return position;
 }
 
@@ -556,7 +559,7 @@ function distributeDrones(game: GamePosition, takeExtra: boolean): void {
   if (takeExtra && game.droneReserve > 0) {
     game.droneReserve--;
     owner.parkingDrones++;
-    logEvent(game, `${owner.name} riceve un Drone per il privilegio del Reclutatore.`, owner.id);
+    logEvent(game, `${owner.name} riceve un Drone per il privilegio del Reclutatore.`, owner.id, { roleBenefit: "+1 Drone dalla riserva" });
   }
   for (let offset = 0; offset < game.colonyDrones; offset++) {
     game.players[(seat + offset) % game.players.length]!.parkingDrones++;
@@ -582,7 +585,9 @@ function confirmSimultaneousAction(game: GamePosition, player: PlayerBoard, conc
 
 function awardProductionBonus(game: GamePosition, player: PlayerBoard, resource: Resource): void {
   player.goods[resource]++;
-  logEvent(game, `${player.name} ottiene 1 ${RESOURCE_NAMES[resource]} extra (Privilegio del Produttore).`, player.id);
+  logEvent(game, `${player.name} ottiene 1 ${RESOURCE_NAMES[resource]} extra (Privilegio del Produttore).`, player.id, {
+    roleBenefit: `+1 ${RESOURCE_NAMES[resource]} extra`,
+  });
 }
 
 function finishProduction(game: GamePosition): void {
@@ -716,15 +721,18 @@ function beginRole(game: GamePosition, player: PlayerBoard, id: RoleId, waiveBon
   game.rolePicks++;
   game.activeRole = id;
   game.roleOwnerSeat = game.activeSeat;
-  const payoutText = payout > 0 ? ` e incassa ${payout} Crediti dalla carta` : "";
-  logEvent(game, `${player.name} sceglie ${ROLE_NAMES[id]}${payoutText}.`, player.id);
+  const cardReward = `${payout} ${payout === 1 ? "Credito" : "Crediti"} dalla carta`;
+  const payoutText = payout > 0 ? ` e incassa ${cardReward}` : "";
+  logEvent(game, `${player.name} sceglie ${ROLE_NAMES[id]}${payoutText}.`, player.id, {
+    roleChoice: true, ...(payout > 0 ? { roleBenefit: `+${cardReward}` } : {}),
+  });
 
   switch (id) {
     case "explorer":
       game.phase = "explore";
       if (!waiveBonus && hasActiveEffect(player, "explorerIncome")) {
         player.credits++;
-        logEvent(game, `${player.name} incassa 1 Credito dal Modulo Sviluppo.`, player.id);
+        logEvent(game, `${player.name} incassa 1 Credito dal Modulo Sviluppo.`, player.id, { roleBenefit: "+1 Credito · Modulo Sviluppo" });
       }
       game.explorerDrewExtra = false;
       break;
@@ -752,7 +760,7 @@ function beginRole(game: GamePosition, player: PlayerBoard, id: RoleId, waiveBon
     case "researcher-2":
       if (!waiveBonus) {
         player.credits++;
-        logEvent(game, `${player.name} incassa 1 Credito per il privilegio del Ricercatore.`, player.id);
+        logEvent(game, `${player.name} incassa 1 Credito per il privilegio del Ricercatore.`, player.id, { roleBenefit: "+1 Credito · Ricercatore" });
       }
       finishRole(game);
       break;
@@ -773,11 +781,13 @@ function placeSector(game: GamePosition, player: PlayerBoard, kind: SectorKind, 
   recordMotion(game, player, { kind: "sectorPlaced", slot });
   const name = kind === "mine" ? "una Miniera" : `un settore ${RESOURCE_NAMES[kind]}`;
   const staffText = staff ? ` e assegna un Drone ${takeDrone(game)}` : "";
-  logEvent(game, `${player.name} piazza ${name}${staffText}.`, player.id);
+  const roleBenefit = kind === "mine" && isRoleOwner(game, player) ? "Miniera al posto del Settore" : undefined;
+  logEvent(game, `${player.name} piazza ${name}${staffText}.`, player.id, roleBenefit ? { roleBenefit } : {});
 }
 
 function construct(game: GamePosition, player: PlayerBoard, move: Extract<GameMove, { kind: "build" }>): void {
   const cost = getBuildingCost(game, player, move.building, move.waiveBonus, move.mineDiscount);
+  const roleDiscount = getBuildingCost(game, player, move.building, true, move.mineDiscount) - cost;
   game.buildingStock[move.building]--;
   player.credits -= cost;
   if (move.positions) {
@@ -788,7 +798,8 @@ function construct(game: GamePosition, player: PlayerBoard, move: Extract<GameMo
   player.buildings.push({ id: move.building, slot: move.slot, drones: move.staff ? 1 : 0 });
   recordMotion(game, player, { kind: "buildingPlaced", slot: move.slot });
   const staffText = move.staff ? ` e assegna un Drone ${takeDrone(game)}` : "";
-  logEvent(game, `${player.name} costruisce ${BUILDINGS[move.building].name} per ${cost} Crediti${staffText}.`, player.id);
+  logEvent(game, `${player.name} costruisce ${BUILDINGS[move.building].name} per ${cost} Crediti${staffText}.`, player.id,
+    roleDiscount > 0 ? { roleBenefit: `−${roleDiscount} Credito sul costo` } : {});
   if (getOccupiedBuildingSlots(player).size === BOARD_SLOTS) {
     noteEnding(game, "buildingBoardFull", `${player.name} ha occupato tutti gli slot Struttura. La partita termina a fine round.`);
   }
@@ -822,6 +833,7 @@ function shipGoods(game: GamePosition, player: PlayerBoard, resource: Resource, 
   const amount = ship ? getCargoLoad(game, player, resource, ship) : player.goods[resource];
   player.goods[resource] -= amount;
   const prestige = amount + getShippingBonus(game, player, waiver);
+  const roleBonus = game.shippingPrivilegeAvailable && isRoleOwner(game, player) ? payoutAmount(["commander"], waiver) : 0;
   if (ship) {
     ship.resource = resource;
     ship.loaded += amount;
@@ -829,7 +841,8 @@ function shipGoods(game: GamePosition, player: PlayerBoard, resource: Resource, 
   } else game.privateShipments.push(player.id);
   if (game.shippingPrivilegeAvailable && isRoleOwner(game, player)) game.shippingPrivilegeAvailable = false;
   const destination = ship ? `sulla Nave Cargo ${ship.id + 1}` : "con una spedizione privata";
-  logEvent(game, `${player.name} spedisce ${amount} ${RESOURCE_NAMES[resource]} ${destination}.`, player.id);
+  logEvent(game, `${player.name} spedisce ${amount} ${RESOURCE_NAMES[resource]} ${destination}.`, player.id,
+    roleBonus > 0 ? { roleBenefit: `+${roleBonus} VP · prima spedizione` } : {});
   awardPrestige(game, player, prestige);
   game.cargoPasses = 0;
   game.activeSeat = nextSeat(game);
@@ -1001,10 +1014,12 @@ function applyLegalMove(game: GamePosition, player: PlayerBoard, move: GameMove)
     }
     case "sell": {
       const income = getTradeIncome(game, player, move.resource, move);
+      const roleBonus = isRoleOwner(game, player) ? payoutAmount(["merchant"], move) : 0;
       player.goods[move.resource]--;
       player.credits += income;
       game.market.push(move.resource);
-      logEvent(game, `${player.name} vende 1 ${RESOURCE_NAMES[move.resource]} per ${income} Crediti.`, player.id);
+      logEvent(game, `${player.name} vende 1 ${RESOURCE_NAMES[move.resource]} per ${income} Crediti.`, player.id,
+        roleBonus > 0 ? { roleBenefit: `+${roleBonus} Credito sulla vendita` } : {});
       completeAction(game);
       break;
     }

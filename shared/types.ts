@@ -173,6 +173,8 @@ export interface GameEvent {
   round: number;
   playerId: string | null;
   role?: RoleId;
+  roleChoice?: true;
+  roleBenefit?: string;
   message: string;
 }
 
