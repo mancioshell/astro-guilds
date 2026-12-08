@@ -12,7 +12,7 @@ Astro Guilds is a turn-based space strategy game for 2–5 players. Lead a guild
 
 Create a room, choose the number of seats, and share the invite link. Any empty seats become bots at launch. Choose the first **First Officer** by agreement, drawing lots, or voting. In a vote, seating order breaks ties and decides who starts if nobody votes.
 
-Open **Bot della partita** in the lobby to set each bot's difficulty and personality. **Cadet** uses a less precise evaluation, **Veteran** uses the full heuristic strategy, and **Expert** adds bounded Monte Carlo Tree Search to strategic choices. Expert simulations sample possible hidden Sector decks and estimate opponents' Prestige from public information. Balanced, Shipper, Trader, and Builder personalities emphasize different sources of income and Prestige as the game moves from opening to endgame.
+Open **Bot della partita** in the lobby to set each bot's difficulty and personality. Each setting can also be drawn at random when the match starts. **Cadet** uses a less precise evaluation, **Veteran** uses the full heuristic strategy, and **Expert** adds bounded Monte Carlo Tree Search to strategic choices. Expert simulations sample possible hidden Sector decks and estimate opponents' Prestige from public information. Balanced, Shipper, Trader, and Builder personalities emphasize different sources of income and Prestige as the game moves from opening to endgame. Every difficulty weighs its advantage against the opportunities a move creates for rivals.
 
 Each guild has 12 spaces for Sectors and Mines and another 12 for Structures. Each guild starts with one Sector. The table shows starting Sectors in order from the First Officer. The Colony Ship starts with one Drone per player, in addition to the Drone reserve below.
 
@@ -75,6 +75,8 @@ After all confirmations, refill the Colony Ship with one Drone per empty slot on
 A staffed Energy Sector produces one unit directly. Other goods require both a staffed Sector and an available Drone in a matching production facility. The common supply limits how much a guild can take when it acts. Each guild can accept its full available output or pass. Passing leaves those goods in the supply for subsequent guilds.
 
 An active Research Lab can award Credits for variety. Producing two, three, four, or five different goods offers one, two, three, or five Credits respectively. The Producer's extra good is resolved after the production round.
+
+The Producer is a delicate choice because it supplies the other guilds too. If the next guild chooses Merchant or Commander, it gets first access to the Market or Cargo holds and can leave the Producer near the end of the action order. After the last role pick of a round, check who becomes First Officer and which roles reopen.
 
 ### Trading, shipping, and storage
 

@@ -1,10 +1,11 @@
 import { Bot, Crown, Layers3, MessageCircle, Satellite, ScrollText, Send, Trophy, Users, Warehouse } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CHAT_MAX_LENGTH } from "../../../shared/protocol.js";
-import { BOT_DIFFICULTIES, BOT_PERSONALITIES, STANDARD_BOT_PROFILE } from "../../../shared/bots.js";
+import { STANDARD_BOT_PROFILE } from "../../../shared/bots.js";
 import { PLAYER_COUNT_RULES, RESOURCE_IDS, ROLE_NAMES, availableGoods, isPlayerCount, type GameMotion, type RoleId } from "../../../shared/types.js";
 import { END_REASON_NAMES, isSimultaneousPhase, simultaneousRevision, type GameView } from "../gameView.js";
 import { PlayerMetrics, ResourceChip, ROLE_VISUALS, tone } from "./GameIcons.js";
+import { BotProfileMarks } from "./BotProfiles.js";
 
 const PLAYER_COLORS = ["#8bf5d4", "#99b6ff", "#d2afff", "#ffbd91", "#ff9bbd"] as const;
 const LOGGED_ROLES = Object.keys(ROLE_NAMES) as RoleId[];
@@ -31,7 +32,7 @@ export function Fleet({ game, selfId, myPrestige, selected, motions, onSelect }:
           </span>
           <span className="fleet-copy"><strong>{player.name}{player.id === selfId && <small> Tu</small>}</strong>
             <span>{active ? simultaneous ? parallelAction : "Di turno" : simultaneous ? "Ha confermato" : player.isBot ? "Bot" : player.connected ? "Connesso" : "In riconnessione"}</span>
-            {player.isBot && <span>{BOT_DIFFICULTIES[profile.difficulty]} · {BOT_PERSONALITIES[profile.personality].name}</span>}
+            {player.isBot && <BotProfileMarks profile={profile} />}
           </span>
           {officer && <span className="officer-icon" title="Primo Ufficiale"><Crown size={15} aria-label="Primo Ufficiale" /></span>}
           <PlayerMetrics credits={player.credits} prestige={player.id === selfId && game.phase !== "finished" ? myPrestige : player.prestige} />

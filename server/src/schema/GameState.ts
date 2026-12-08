@@ -1,6 +1,6 @@
 import { schema, t, type ArraySchema, type SchemaType } from "@colyseus/schema";
 import { BUILDING_IDS, type BuildingId } from "../../../shared/buildings.js";
-import type { BotDifficulty, BotPersonality } from "../../../shared/bots.js";
+import type { BotProfileChoice } from "../../../shared/bots.js";
 import type { OpeningMethod } from "../../../shared/protocol.js";
 import { GOODS_SUPPLY, emptyInventory, type DroneLocation, type GameMotion, type GamePhase, type ProductionBonus, type Resource, type RoleId, type SectorKind } from "../../../shared/types.js";
 import { getAvailableProduction, type GamePosition } from "../logic/RulesEngine.js";
@@ -98,8 +98,8 @@ export const ChatMessageState = schema({
 
 export const BotProfileState = schema({
   playerId: t.string(),
-  difficulty: t.string<BotDifficulty>(),
-  personality: t.string<BotPersonality>(),
+  difficulty: t.string<BotProfileChoice["difficulty"]>(),
+  personality: t.string<BotProfileChoice["personality"]>(),
 }, "BotProfileState");
 
 export const GameState = schema({

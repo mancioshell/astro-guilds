@@ -1,7 +1,7 @@
-import { BUILDING_IDS, BUILDINGS, planBuildingArrangement, researchCredits } from "../../../shared/buildings.js";
+import { BUILDING_IDS, BUILDINGS, planBuildingArrangement } from "../../../shared/buildings.js";
 import { STANDARD_BOT_PROFILE, type BotPersonality } from "../../../shared/bots.js";
 import {
-  BOARD_COLUMNS, BOARD_ROWS, BOARD_SLOTS, MARKET_VALUES, PLAYER_COUNT_RULES, RESOURCE_IDS, SECTOR_SUPPLY, availableGoods,
+  BOARD_COLUMNS, BOARD_ROWS, BOARD_SLOTS, MARKET_VALUES, PLAYER_COUNT_RULES, RESOURCE_IDS, SECTOR_SUPPLY,
   type GameMove, type PlayerBoard, type Resource, type RoleId, type SectorKind,
 } from "../../../shared/types.js";
 import {
@@ -9,6 +9,7 @@ import {
   getProduction, getShippingBonus, getTradeIncome, previewDroneTransfer, turnRevision, type GamePosition,
 } from "../logic/RulesEngine.js";
 import { botRandom, distinctMoves, searchBotMove } from "./BotSearch.js";
+import { marketDenial, producerAdvantage } from "./BotTactics.js";
 
 type Transfer = Extract<GameMove, { kind: "transferDrone" }>;
 type BuildMove = Extract<GameMove, { kind: "build" }>;
@@ -33,6 +34,10 @@ function progressOf(game: GamePosition): number {
     1 - game.droneReserve / scale.droneReserve,
     ...game.players.map((player) => getOccupiedBuildingSlots(player).size / BOARD_SLOTS),
   );
+}
+
+function rivalryWeight(game: GamePosition, progress = progressOf(game)): number {
+  return (game.playerCount === 2 ? 0.86 : 0.68) + progress * 0.13;
 }
 
 function goodsValue(game: GamePosition, resource: Resource): number {
@@ -188,6 +193,16 @@ function sectorValue(game: GamePosition, player: PlayerBoard, kind: SectorKind):
   return 0.35 + (processingReady + goodsValue(game, kind) * 0.59) / (1 + existing * 0.5);
 }
 
+function explorationDenial(game: GamePosition, takenIndex: number): number {
+  if (game.phaseTurns + 1 >= game.playerCount) return 0;
+  const rival = game.players[(game.activeSeat! + 1) % game.playerCount]!;
+  if (rival.sectors.length === BOARD_SLOTS) return 0;
+  const alternative = Math.max(0, ...game.offer.flatMap((tile, index) => index === takenIndex ? [] : [sectorValue(game, rival, tile)]));
+  const mine = game.minesRemaining > 0 && rival.buildings.some(({ id, drones }) => drones > 0 && BUILDINGS[id].effect.kind === "exploreMines")
+    ? sectorValue(game, rival, "mine") : 0;
+  return Math.max(0, sectorValue(game, rival, game.offer[takenIndex]!) - Math.max(alternative, mine));
+}
+
 /** Usa solo le quantità deducibili dalle tessere pubbliche, senza leggere l'ordine del mazzo. */
 function expectedSectorValue(game: GamePosition, player: PlayerBoard): number {
   if (game.sectorDeck.length === 0) {
@@ -258,7 +273,7 @@ function shippingGain(initial: GamePosition, projected: GamePosition, playerId: 
     if (player.id === playerId) own = gain;
     else rival = Math.max(rival, gain);
   }
-  return own - rival * (initial.playerCount === 2 ? 0.72 : 0.48);
+  return own - rival * rivalryWeight(initial);
 }
 
 function commanderValue(game: GamePosition, player: PlayerBoard): number {
@@ -299,10 +314,10 @@ function merchantValue(context: Evaluation, rivalry: number): number {
 function roleUtility(context: Evaluation, candidate: RoleId, quick: boolean): number {
   const { game, player, credit, progress } = context;
   const treasure = game.roles.find(({ id }) => id === candidate)!.credits;
-  const rivalry = (game.playerCount === 2 ? 0.58 : 0.31) + progress * 0.17;
+  const rivalry = rivalryWeight(game, progress);
   if (!quick && candidate === "commander") return commanderValue(game, player) + treasure * credit;
   if (!quick && candidate === "merchant") return merchantValue(context, rivalry) + treasure * credit;
-  const supplies = candidate === "producer" ? availableGoods(game.players, game.market, game.ships, game.supply?.goods) : null;
+  if (candidate === "producer") return producerAdvantage(game, credit, rivalry) + treasure * credit;
   const value = (board: PlayerBoard, owner: boolean): number => {
     switch (candidate) {
       case "commander": {
@@ -355,21 +370,6 @@ function roleUtility(context: Evaluation, candidate: RoleId, quick: boolean): nu
           + board.buildings.reduce((sum, { id, drones }) => sum + BUILDINGS[id].maxDrones - drones, 0);
         const arrivals = game.colonyDrones / game.playerCount + Number(owner && game.droneReserve > 0);
         return Math.min(openings, board.parkingDrones + arrivals) * (1.3 - progress * 0.65);
-      }
-      case "producer": {
-        const output = getProduction(board);
-        for (const resource of RESOURCE_IDS) output[resource] = Math.min(output[resource], supplies![resource]);
-        const types = RESOURCE_IDS.filter((resource) => output[resource] > 0);
-        const extra = Number(owner && types.some((resource) => supplies![resource] > output[resource]))
-          + (board.buildings.some((tile) => tile.drones > 0 && BUILDINGS[tile.id].effect.kind === "productionBonus") ? researchCredits(types.length) * credit : 0);
-        const goods = types.reduce((sum, resource) => {
-          const stocked = { ...board, goods: { ...board.goods, [resource]: board.goods[resource] + output[resource] } };
-          const room = Math.max(...game.ships.map((ship) => getCargoLoad(game, stocked, resource, ship)));
-          const shippable = Math.min(output[resource], Math.max(0, room - board.goods[resource]));
-          return sum + (shippable + (output[resource] - shippable) * 0.45) * goodsValue(game, resource);
-        }, 0);
-        const timeToShip = game.endReasons.length === 0 || canPickLater(game, "commander");
-        return (goods + extra) * (timeToShip ? 1 : canPickLater(game, "merchant") ? 0.30 : 0.10);
       }
       default: return owner ? credit : 0;
     }
@@ -452,9 +452,11 @@ export function rankBotMoves(game: GamePosition, playerId: string, personality: 
   const remainingPairs = wideSites(getOccupiedBuildingSlots(player));
   const mine = sectorValue(game, player, "mine");
   const expectedSector = game.phase === "explore" ? expectedSectorValue(game, player) : 0;
+  const contestedOffers = game.phase === "explore" ? game.offer.map((_, index) => explorationDenial(game, index)) : [];
   const buildScores = new Map<string, number>();
   const arrangements = new Map<number, number[]>();
   const shippingScores = new Map<string, number>();
+  const marketScores = new Map<Resource, number>();
 
   function scoreShipping(move: ShippingMove): number {
     const fullPayout = move.kind === "loadCargo" ? { kind: move.kind, resource: move.resource, shipId: move.shipId } as const
@@ -475,7 +477,8 @@ export function rankBotMoves(game: GamePosition, playerId: string, personality: 
       case "confirmRole": return move.waiveBonus ? 0 : 1;
       case "exploreMine": return mine + (move.staff ? 0.8 : 0) - move.slot * 0.001;
       case "exploreDeck": return expectedSector + (player.sectors.length < BOARD_SLOTS - 1 ? 2 : 0) - move.slot * 0.001;
-      case "exploreOffer": return sectorValue(game, player, game.offer[move.index]!) + (move.staff ? 0.8 : 0) - move.slot * 0.001;
+      case "exploreOffer": return sectorValue(game, player, game.offer[move.index]!) + contestedOffers[move.index]! * 0.40
+        + (move.staff ? 0.8 : 0) - move.slot * 0.001;
       case "build": {
         // A parità di struttura, personale e coppie libere il valore strategico è identico.
         const layout = player.buildings.map((tile, index) => ({ ...tile, slot: move.positions?.[index] ?? tile.slot }));
@@ -492,7 +495,11 @@ export function rankBotMoves(game: GamePosition, playerId: string, personality: 
       case "productionBonus": return goodsValue(game, move.resource) + (player.goods[move.resource] === 1 ? 0.16 : 0);
       case "produce": return 1;
       case "laboratoryBonus": return Number(move.take);
-      case "sell": return saleValue(game, player, move, credit);
+      case "sell": {
+        const denial = marketScores.get(move.resource) ?? marketDenial(game, move.resource);
+        marketScores.set(move.resource, denial);
+        return saleValue(game, player, move, credit) + denial * credit * rivalryWeight(game, progress);
+      }
       case "loadCargo":
       case "shipPrivate": return quick ? cargoPriority(game, player, move) : scoreShipping(move);
       case "store": return storageValue(game, player, move) - move.keepTypes.filter((resource) => player.goods[resource] === 1).length * 0.001;

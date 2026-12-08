@@ -5,6 +5,7 @@ import { getMatchProgress } from "../client/src/gameView.js";
 import { BUILDING_IDS, BUILDINGS, getBuildingStock } from "../shared/buildings.js";
 import { BOARD_SLOTS, GOODS_SUPPLY, PLAYER_COUNT_RULES, RESOURCE_IDS, SECTOR_SUPPLY, availableGoods, type GameMove, type PlayerCount } from "../shared/types.js";
 import { BotAI, rankBotMoves } from "../server/src/ai/BotAI.js";
+import { marketDenial } from "../server/src/ai/BotTactics.js";
 import { applyMove, assignSeatToBot, calculateFinalResults, createGame, getBuildingCost, getLegalMoves, getOccupiedBuildingSlots, getProduction, turnRevision, updateSavedGame, type GamePosition } from "../server/src/logic/RulesEngine.js";
 import { GameState, syncGameState } from "../server/src/schema/GameState.js";
 
@@ -872,6 +873,32 @@ test("il registro associa la gilda e il ruolo alla scelta e alle azioni successi
   const state = new GameState();
   syncGameState(state, game);
   assert.equal(state.events.at(-1)?.role, "explorer");
+});
+
+test("i bot valutano lo spazio che resta al Produttore secondo l’ordine delle prossime scelte", () => {
+  const game = createGame(seats(3), 21);
+  game.activeSeat = 1;
+  game.players[1]!.sectors.push({ kind: "energy", slot: 1, drones: 1 }, { kind: "energy", slot: 2, drones: 1 });
+  game.players[2]!.sectors = [0, 1, 2, 3].map((slot) => ({ kind: "energy", slot, drones: 1 }));
+  Object.assign(game.ships[1]!, { resource: "silicon", loaded: 5 });
+  Object.assign(game.ships[2]!, { resource: "helium3", loaded: 6 });
+  game.market = ["silicon", "helium3", "titanium"];
+  const penultimate = { ...game, firstOfficerSeat: 0, rolePicks: 1 };
+  const last = { ...game, firstOfficerSeat: 2, rolePicks: 2 };
+  for (const quick of [false, true]) {
+    const producer = (position: GamePosition) => rankBotMoves(position, "p1", "balanced", quick)
+      .find(({ move }) => move.kind === "chooseRole" && move.role === "producer")!.score;
+    assert(producer(last) > producer(penultimate));
+  }
+});
+
+test("una vendita che blocca la merce di un rivale ha un vantaggio misurabile", () => {
+  const game = createGame(seats(3), 21);
+  game.players[1]!.goods.crystals = 1;
+  game.players[2]!.goods.energy = 1;
+  const trade = play(game, { kind: "chooseRole", role: "merchant" });
+  assert.equal(marketDenial(trade, "crystals"), 4);
+  assert.equal(marketDenial(trade, "energy"), 0);
 });
 
 test("le personalità danno priorità diverse ai Settori utili in apertura", () => {

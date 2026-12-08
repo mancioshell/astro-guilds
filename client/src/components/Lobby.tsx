@@ -1,11 +1,12 @@
 import { ArrowRight, Bot, Check, ChevronRight, CircleHelp, Compass, Copy, Crown, Hexagon, History, Link, Orbit, Rocket, Satellite, Users, Zap } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { BOT_DIFFICULTIES, BOT_PERSONALITIES, defaultLobbyBotProfile, type BotDifficulty, type BotPersonality, type BotProfileSelection } from "../../../shared/bots.js";
+import { defaultLobbyBotProfile, type BotProfileSelection } from "../../../shared/bots.js";
 import { NAME_MAX_LENGTH, fillPlayerSeats, selectedFirstOfficer, type ActiveGameStatus, type CreateRoomOptions, type OpeningMethod, type OpeningSettings } from "../../../shared/protocol.js";
 import { DELUXE_PRESTIGE_RESERVE, PLAYER_COUNT_RULES, type PlayerCount } from "../../../shared/types.js";
 import { PHASE_NAMES, type GameView } from "../gameView.js";
 import type { ActiveGamesState, ConnectionStatus } from "../useGameRoom.js";
 import { Brand, ProgressButton } from "./GameIcons.js";
+import { BOT_DIFFICULTY_CHOICES, BOT_DIFFICULTY_ICONS, BOT_PERSONALITY_CHOICES, BOT_PERSONALITY_ICONS, BotProfileMarks } from "./BotProfiles.js";
 import "./landingMotion.css";
 
 export function ShareCode({ code, invite = false }: { code: string; invite?: boolean }) {
@@ -143,25 +144,29 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
             <div className="mt-2 grid gap-3">
               {bots.map(({ id, name }) => {
                 const profile = view.botProfiles?.find(({ playerId }) => playerId === id) ?? defaultLobbyBotProfile(id);
-                return <fieldset key={id} className="grid gap-1" disabled={starting || busy || voting}>
-                  <legend className="mb-1 text-sm font-semibold">{name}</legend>
+                const Difficulty = BOT_DIFFICULTY_ICONS[profile.difficulty];
+                const Personality = BOT_PERSONALITY_ICONS[profile.personality];
+                return <fieldset key={id} className="grid gap-2" disabled={starting || busy || voting}>
+                  <legend className="mb-2 text-sm font-semibold">{name}</legend>
                   {host ? <div className="grid grid-cols-2 gap-2">
-                    <label className="text-xs">Difficoltà <span className="sr-only">di {name}</span>
+                    <label className="text-xs">
+                      <span className="mb-2 flex items-center gap-1"><Difficulty size={14} aria-hidden="true" />Difficoltà <span className="sr-only">di {name}</span></span>
                       <select value={profile.difficulty} onChange={(event) => onBotProfile({
-                        ...profile, playerId: id, difficulty: event.currentTarget.value as BotDifficulty,
+                        ...profile, playerId: id, difficulty: event.currentTarget.value as BotProfileSelection["difficulty"],
                       })}>
-                        {Object.entries(BOT_DIFFICULTIES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                        {Object.entries(BOT_DIFFICULTY_CHOICES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                       </select>
                     </label>
-                    <label className="text-xs">Personalità <span className="sr-only">di {name}</span>
+                    <label className="text-xs">
+                      <span className="mb-2 flex items-center gap-1"><Personality size={14} aria-hidden="true" />Personalità <span className="sr-only">di {name}</span></span>
                       <select value={profile.personality} onChange={(event) => onBotProfile({
-                        ...profile, playerId: id, personality: event.currentTarget.value as BotPersonality,
+                        ...profile, playerId: id, personality: event.currentTarget.value as BotProfileSelection["personality"],
                       })}>
-                        {Object.entries(BOT_PERSONALITIES).map(([value, { name }]) => <option value={value} key={value}>{name}</option>)}
+                        {Object.entries(BOT_PERSONALITY_CHOICES).map(([value, { name }]) => <option value={value} key={value}>{name}</option>)}
                       </select>
                     </label>
-                  </div> : <small>{BOT_DIFFICULTIES[profile.difficulty]} · {BOT_PERSONALITIES[profile.personality].name}</small>}
-                  <small>{BOT_PERSONALITIES[profile.personality].description}</small>
+                  </div> : <BotProfileMarks profile={profile} />}
+                  <small>{BOT_PERSONALITY_CHOICES[profile.personality].description}</small>
                 </fieldset>;
               })}
             </div>

@@ -1,5 +1,5 @@
 import { BUILDING_IDS, BUILDINGS, activeMineCount, availableBuildingSlots, buildingPrice, colonyRefillSize, customsPrestige, getBuildingStock, getOccupiedBuildingSlots, payoutAmount, payoutBonuses, planBuildingArrangement, researchCredits, validBuildingArrangement, type BuildingEffect, type BuildingId } from "../../../shared/buildings.js";
-import { defaultLobbyBotProfile, type BotProfileSelection } from "../../../shared/bots.js";
+import { defaultLobbyBotProfile, resolveBotProfile, type ResolvedBotProfile } from "../../../shared/bots.js";
 import {
   BOARD_SLOTS, DELUXE_PRESTIGE_RESERVE, DUEL_SUPPLY, MARKET_CAPACITY, MARKET_VALUES, PLAYER_COUNT_RULES,
   RESOURCE_IDS, RESOURCE_NAMES, ROLE_NAMES, SECTOR_SUPPLY, availableGoods, emptyInventory, isPlayerCount,
@@ -20,7 +20,7 @@ export interface GamePosition {
   deluxePrestige?: boolean;
   balancedGame?: boolean;
   recruitmentInTurnOrder?: boolean;
-  botProfiles?: readonly BotProfileSelection[];
+  botProfiles?: readonly ResolvedBotProfile[];
   firstOfficerSeat: number;
   activeSeat: number | null;
   roleOwnerSeat: number | null;
@@ -130,7 +130,7 @@ export function createGame(
     deluxePrestige: count === 5 && deluxePrestige,
     balancedGame, recruitmentInTurnOrder,
     botProfiles: seats.filter(({ isBot }) => isBot).map(({ id: playerId }) => ({
-      playerId, ...(botProfiles.find((profile) => profile.playerId === playerId) ?? defaultLobbyBotProfile(playerId)),
+      playerId, ...resolveBotProfile(botProfiles.find((profile) => profile.playerId === playerId) ?? defaultLobbyBotProfile(playerId)),
     })),
     roleOwnerSeat: null, activeRole: null, pendingRole: null, rolePicks: 0, phaseTurns: 0,
     roles: rules.roles.map((id) => ({ id, credits: 0, chosenBy: null })),

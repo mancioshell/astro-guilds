@@ -15,12 +15,23 @@ export interface BotProfile {
   personality: BotPersonality;
 }
 
-export interface BotProfileSelection extends BotProfile {
+export interface BotProfileChoice {
+  difficulty: BotDifficulty | "random";
+  personality: BotPersonality | "random";
+}
+
+export interface BotProfileSelection extends BotProfileChoice {
+  playerId: string;
+}
+
+export interface ResolvedBotProfile extends BotProfile {
   playerId: string;
 }
 
 export const STANDARD_BOT_PROFILE: BotProfile = { difficulty: "standard", personality: "balanced" };
 const DEFAULT_PERSONALITIES: readonly BotPersonality[] = ["balanced", "shipping", "trade", "building"];
+const DIFFICULTIES = Object.keys(BOT_DIFFICULTIES) as BotDifficulty[];
+const PERSONALITIES = Object.keys(BOT_PERSONALITIES) as BotPersonality[];
 
 export function defaultLobbyBotProfile(playerId: string): BotProfile {
   const index = BOT_NAMES.findIndex((_, seat) => playerId === `bot:${seat + 1}`);
@@ -31,7 +42,14 @@ export function parseBotProfileSelection(payload: unknown, availableBots: number
   if (!payload || typeof payload !== "object" || !("playerId" in payload) || !("difficulty" in payload) || !("personality" in payload)) return;
   const { playerId, difficulty, personality } = payload;
   if (typeof playerId !== "string" || !BOT_NAMES.slice(0, availableBots).some((_, index) => playerId === `bot:${index + 1}`)) return;
-  if (typeof difficulty !== "string" || !Object.hasOwn(BOT_DIFFICULTIES, difficulty)
-    || typeof personality !== "string" || !Object.hasOwn(BOT_PERSONALITIES, personality)) return;
-  return { playerId, difficulty: difficulty as BotDifficulty, personality: personality as BotPersonality };
+  if (typeof difficulty !== "string" || (difficulty !== "random" && !Object.hasOwn(BOT_DIFFICULTIES, difficulty))
+    || typeof personality !== "string" || (personality !== "random" && !Object.hasOwn(BOT_PERSONALITIES, personality))) return;
+  return { playerId, difficulty: difficulty as BotProfileChoice["difficulty"], personality: personality as BotProfileChoice["personality"] };
+}
+
+export function resolveBotProfile(choice: BotProfileChoice, draw = (upper: number) => Math.floor(Math.random() * upper)): BotProfile {
+  return {
+    difficulty: choice.difficulty === "random" ? DIFFICULTIES[draw(DIFFICULTIES.length)]! : choice.difficulty,
+    personality: choice.personality === "random" ? PERSONALITIES[draw(PERSONALITIES.length)]! : choice.personality,
+  };
 }

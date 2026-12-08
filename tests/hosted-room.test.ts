@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { GameView } from "../client/src/gameView.js";
+import { BOT_DIFFICULTIES, BOT_PERSONALITIES } from "../shared/bots.js";
 import type { BuildingId } from "../shared/buildings.js";
 import { resolveFirstOfficer } from "../shared/protocol.js";
 import type { RoomReply, TurnOptions } from "../shared/protocol.js";
@@ -50,7 +51,7 @@ test("solo l’organizzatore configura i singoli bot e i profili sopravvivono al
   const guest = await frame(rooms, { action: "join", name: "Lin", roomId: host.roomId });
   assert(host.token && guest.token);
   const vela = { playerId: "bot:1", difficulty: "expert", personality: "building" };
-  const orione = { playerId: "bot:2", difficulty: "cadet", personality: "trade" };
+  const orione = { playerId: "bot:2", difficulty: "random", personality: "random" };
   assert.deepEqual((await message(rooms, guest.token, "setBotProfile", vela)).reply, { ok: false, error: "hostOnly" });
   assert.deepEqual((await message(rooms, host.token, "setBotProfile", { ...vela, playerId: "bot:3" })).reply,
     { ok: false, error: "invalidBotProfile" });
@@ -63,10 +64,12 @@ test("solo l’organizzatore configura i singoli bot e i profili sopravvivono al
   const lobby = await frame(reopened, { action: "sync", token: guest.token });
   assert.deepEqual(lobby.state.botProfiles, [vela, orione]);
   const started = await message(reopened, host.token, "start");
-  assert.deepEqual(started.state.botProfiles, [vela, orione]);
+  assert.deepEqual(started.state.botProfiles?.[0], vela);
+  const drawn = started.state.botProfiles?.[1];
+  assert(drawn && Object.hasOwn(BOT_DIFFICULTIES, drawn.difficulty) && Object.hasOwn(BOT_PERSONALITIES, drawn.personality));
   assert.deepEqual((await message(reopened, host.token, "setBotProfile", vela)).reply, { ok: false, error: "alreadyStarted" });
   const resumed = await frame(rooms, { action: "resume", token: guest.token });
-  assert.deepEqual(resumed.state.botProfiles, [vela, orione]);
+  assert.deepEqual(resumed.state.botProfiles, started.state.botProfiles);
 });
 
 test("Balanced Game si conserva tra la creazione, l’avvio e la ripresa della stanza", async (t) => {

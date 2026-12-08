@@ -166,6 +166,10 @@ a.inline-tip:hover { border-color: var(--accent); }
 .fleet-copy > strong { color: var(--ink); font-size: .83rem; font-weight: 690; }
 .fleet-copy > strong small { color: var(--accent); font-size: .64rem; font-style: normal; }
 .fleet-copy > span { color: var(--muted); font-size: .67rem; }
+.bot-profile-marks, .fleet-copy > .bot-profile-marks { display: flex; flex-wrap: wrap; gap: 3px 7px; color: var(--muted); font-size: .67rem; }
+.bot-profile-marks > span { display: inline-flex; align-items: center; gap: 3px; }
+.bot-profile-marks > span:first-child svg { color: #a4c6ff; }
+.bot-profile-marks > span:last-child svg { color: #e4bffd; }
 .officer-icon { grid-column: 3; grid-row: 1; color: var(--gold); }
 .fleet-player .player-metrics { grid-column: 2 / span 2; gap: 8px; padding: 0; border: 0; background: none; font-size: .68rem; }
 .fleet-player .player-metrics svg { width: 12px; height: 12px; }
