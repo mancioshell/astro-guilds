@@ -1,9 +1,9 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { Room, ServerError, type Client } from "colyseus";
-import { BOT_RECRUITMENT_ORDER_DELAY, CHAT_MAX_LENGTH, NAME_MAX_LENGTH, fillPlayerSeats, parseOpeningSettings, resolveFirstOfficer, type ActiveGameStatus, type JoinOptions, type OpeningSettings, type RoomReply, type TurnOptions } from "../../../shared/protocol.js";
+import { CHAT_MAX_LENGTH, NAME_MAX_LENGTH, fillPlayerSeats, parseOpeningSettings, resolveFirstOfficer, type ActiveGameStatus, type JoinOptions, type OpeningSettings, type RoomReply, type TurnOptions } from "../../../shared/protocol.js";
 import { isPlayerCount } from "../../../shared/types.js";
 import { BotAI } from "../ai/BotAI.js";
-import { activeBot, applyMove, assignSeatToBot, canAct, createGame, getLegalMoves, requestRecruitmentOrder, turnRevision, type GamePosition } from "../logic/RulesEngine.js";
+import { activeBot, applyMove, assignSeatToBot, canAct, createGame, getLegalMoves, turnRevision, type GamePosition } from "../logic/RulesEngine.js";
 import { ChatMessageState, GameState, PlayerState, syncGameState } from "../schema/GameState.js";
 
 const CHAT_LIMIT = 80;
@@ -38,12 +38,12 @@ export class AstroGuildsRoom extends Room<{ state: GameState }> {
     this.state.capacity = capacity;
     this.state.deluxePrestige = capacity === 5 && options.deluxePrestige === true;
     this.state.balancedGame = options.balancedGame === true;
+    this.state.recruitmentInTurnOrder = options.recruitmentInTurnOrder === true;
     this.onMessage("options", (client): TurnOptions => this.turnOptions(client));
     this.onMessage("score", (client) => ({ prestige: this.game?.players.find(({ id }) => id === client.sessionId)?.prestige ?? 0 }));
     this.onMessage<unknown>("start", (client, payload): RoomReply => this.startGame(client, payload));
     this.onMessage<unknown>("voteOpening", (client, payload): RoomReply => this.voteOpening(client, payload));
     this.onMessage<unknown>("setOpening", (client, payload): RoomReply => this.setOpening(client, payload));
-    this.onMessage<unknown>("requestRecruitmentOrder", (client, payload): RoomReply => this.requestRecruitmentOrder(client, payload));
     this.onMessage("suspend", (client): RoomReply => this.suspend(client));
     this.onMessage<unknown>("move", (client, payload): RoomReply => this.play(client, payload));
     this.onMessage<unknown>("chat", (client, payload): RoomReply => this.addChat(client, payload));
@@ -159,14 +159,6 @@ export class AstroGuildsRoom extends Room<{ state: GameState }> {
     return { ok: true };
   }
 
-  private requestRecruitmentOrder(client: Client, payload: unknown): RoomReply {
-    if (!this.game || !this.findPlayer(client.sessionId)?.connected) return { ok: false, error: "notInRoom" };
-    const result = requestRecruitmentOrder(this.game, client.sessionId, payload);
-    if (!result.ok) return result;
-    if (result.position !== this.game) this.commit(result.position);
-    return { ok: true };
-  }
-
   private suspend(client: Client): RoomReply {
     if (!this.game || !this.findPlayer(client.sessionId)?.connected) return { ok: false, error: "notInRoom" };
     if (this.game.phase === "finished") return { ok: false, error: "gameFinished" };
@@ -222,6 +214,6 @@ export class AstroGuildsRoom extends Room<{ state: GameState }> {
       const result = applyMove(current, actor.id, { revision: turnRevision(current, actor.id), move: action });
       if (!result.ok) throw new Error(`Mossa del bot rifiutata (${result.error}).`);
       this.commit(result.position);
-    }, game.recruitmentPrivilegePending ? Math.max(this.botDelay, BOT_RECRUITMENT_ORDER_DELAY) : this.botDelay);
+    }, this.botDelay);
   }
 }

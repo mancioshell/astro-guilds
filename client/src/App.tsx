@@ -3,7 +3,7 @@
 import { AlertCircle, ChevronRight, CircleHelp, Home, Layers3, Satellite, Store, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BUILDINGS } from "../../shared/buildings.js";
-import type { OpeningSettings, RecruitmentOrderRequest, RoomError, RoomReply, TurnOptions } from "../../shared/protocol.js";
+import type { OpeningSettings, RoomError, RoomReply, TurnOptions } from "../../shared/protocol.js";
 import { ROLE_NAMES, type DroneLocation, type GameMove, type MoveRequest } from "../../shared/types.js";
 import { Board } from "./components/Board.js";
 import { CargoShips } from "./components/CargoShips.js";
@@ -45,6 +45,7 @@ function Rules({ close }: { close: () => void }) {
       </div>
       <h3>Turni e plancia</h3>
       <p>Puoi annullare la scelta del ruolo prima della conferma. Chi conferma incassa i Crediti sulla carta e può usare il privilegio del ruolo. Poi tutti svolgono l’azione a partire da quella gilda. A fine round i ruoli inutilizzati accumulano 1 Credito e il Primo Ufficiale passa al posto successivo. Ogni plancia ha 12 spazi per Settori e Miniere e 12 per Strutture. Un settore o una struttura si attivano con almeno un Drone.</p>
+      <p>Alla creazione della stanza scegli se assegnare i Droni simultaneamente o in ordine di turno. L’impostazione vale per tutte le fasi Reclutatore. In ordine di turno, il Reclutatore assegna per primo.</p>
       <p>L’offerta dei Settori è visibile prima della scelta del ruolo. Ogni gilda, in ordine di turno, può produrre tutte le risorse che le spettano dalla riserva comune oppure passare. Dopo il giro, il Produttore può prendere una risorsa extra di un tipo che ha prodotto e che è ancora disponibile.</p>
       <p>Fra i Cargo compatibili, usa quello che imbarca più unità del tipo scelto. Il Prestigio personale viene rivelato alle altre gilde nella classifica finale.</p>
       <h3>Fine partita</h3>
@@ -87,7 +88,6 @@ function GameScreen({ room, game, connected, error, onError, onRules, onLeave, o
   const [turnOptions, setTurnOptions] = useState<TurnOptions>();
   const [refresh, setRefresh] = useState(0);
   const [pending, setPending] = useState<number>();
-  const [requestingOrder, setRequestingOrder] = useState(false);
   const [myPrestige, setMyPrestige] = useState(-1);
   const busyMove = useRef<number | null>(null);
   const motions = useGameMotions(game.motions, connected);
@@ -161,21 +161,6 @@ function GameScreen({ room, game, connected, error, onError, onRules, onLeave, o
     } catch {
       onError("Invio del messaggio non riuscito.");
       return false;
-    }
-  }
-
-  async function askForRecruitmentOrder(): Promise<void> {
-    if (!connected || requestingOrder || game.phase !== "recruit" || (!game.recruitmentChoosingOrder && !simultaneous) || game.recruitmentOrderRequested) return;
-    setRequestingOrder(true);
-    onError("");
-    try {
-      const { round, rolePicks } = game;
-      const reply = await room.request<RecruitmentOrderRequest, RoomReply>("requestRecruitmentOrder", { round, rolePicks });
-      if (!reply.ok) onError(ERRORS[reply.error]);
-    } catch {
-      onError("La richiesta di assegnazione in ordine non è stata confermata.");
-    } finally {
-      setRequestingOrder(false);
     }
   }
 
@@ -265,7 +250,6 @@ function GameScreen({ room, game, connected, error, onError, onRules, onLeave, o
           onStaff={(value) => { if (currentSelection) setSelection({ ...currentSelection, staff: value }); }}
           onWaiveEngineeringBonus={(value) => { if (currentSelection) setSelection({ ...currentSelection, waiveBonus: value }); }}
           onMineDiscount={(value) => { if (currentSelection) setSelection({ ...currentSelection, mineDiscount: value }); }}
-          requestingOrder={requestingOrder || !connected} onRequestOrder={() => void askForRecruitmentOrder()}
           onMove={play} onWarehouse={() => setWarehouse(scope)} />}
         <section className="panel catalog-panel" aria-labelledby="catalog-heading">
           <header className="panel-heading"><div><Layers3 size={17} aria-hidden="true" /><h2 id="catalog-heading">Catalogo strutture</h2></div></header>

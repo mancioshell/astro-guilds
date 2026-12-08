@@ -85,6 +85,7 @@ export type PlayerCount = 2 | 3 | 4 | 5;
 export interface GameSetupOptions {
   deluxePrestige?: boolean;
   balancedGame?: boolean;
+  recruitmentInTurnOrder?: boolean;
 }
 
 export interface PlayerCountRules {
@@ -191,7 +192,7 @@ export type GameMove =
   | { kind: "exploreDeck"; slot: number }
   | { kind: "build"; building: BuildingId; slot: number; staff?: true; waiveBonus?: true; mineDiscount?: number; rearrange?: true; positions?: readonly number[] }
   | { kind: "transferDrone"; from: DroneLocation; to: DroneLocation }
-  | { kind: "recruitPrivilege"; take: boolean; sequential?: true }
+  | { kind: "recruitPrivilege"; take: boolean }
   | { kind: "finishRecruitment" }
   | { kind: "produce" }
   | { kind: "productionBonus"; resource: Resource }

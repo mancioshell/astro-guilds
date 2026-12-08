@@ -66,7 +66,7 @@ To build, pay the Structure's cost. Each staffed Mine can reduce the cost by 1 C
 
 The Colony Ship distributes its Drones one at a time, beginning with the Recruiter and proceeding clockwise. Each guild can reassign its existing Drones as well as newly received ones. Any Drone in reserve parking must be assigned while a job is still open on that guild's board.
 
-Assignment is simultaneous by default. Any guild can request turn order before the last confirmation. In that case, the Recruiter confirms first, followed by the other guilds in order. Any Drones already placed stay where they are and can be reassigned before reconfirming.
+When creating the room, choose simultaneous or turn-order Drone assignment. Simultaneous assignment is the default. The choice applies to every Recruiter phase of that game. In turn order, the Recruiter assigns and confirms first, followed by the other guilds clockwise.
 
 After all confirmations, refill the Colony Ship with one Drone per empty slot on Structures across all guilds, with a minimum of the player count. If the general reserve falls short, load what remains and finish the game at the end of the round.
 

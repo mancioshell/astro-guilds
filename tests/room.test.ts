@@ -79,7 +79,7 @@ test("i client condividono la partita, possono sospenderla e proseguono fino all
     const result = await client.http.post(ACTIVE_GAMES_PATH, { body: seats });
     return (result.data as { games: ActiveGameStatus[] }).games;
   };
-  let host = await client.create<GameState>(ROOM_TYPE, { name: "Ada", capacity: 2 }, GameState);
+  let host = await client.create<GameState>(ROOM_TYPE, { name: "Ada", capacity: 2, recruitmentInTurnOrder: true }, GameState);
   host.reconnection.enabled = false;
   rooms.push(host);
   const guest = await new Client(endpoint).joinById<GameState>(host.roomId, { name: "Elio" }, GameState);
@@ -140,6 +140,7 @@ test("i client condividono la partita, possono sospenderla e proseguono fino all
   await until(() => host.state?.phase === "recruit" ? true : undefined, "ritorno alla fase sospesa");
   assert.equal(host.sessionId, original.playerId);
   assert.equal(host.state.revision, previousRevisionAtSuspend);
+  assert.equal(host.state.recruitmentInTurnOrder, true);
   assert.deepEqual(await listGames(original), []);
   assert.equal((await listGames(seatFor(host)))[0]?.yourTurn, true);
 

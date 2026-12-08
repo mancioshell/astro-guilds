@@ -1,11 +1,11 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import {
-  ACTIVE_GAMES_BATCH_SIZE, BOT_RECRUITMENT_ORDER_DELAY, CHAT_MAX_LENGTH, NAME_MAX_LENGTH, fillPlayerSeats, parseOpeningSettings, resolveFirstOfficer,
+  ACTIVE_GAMES_BATCH_SIZE, CHAT_MAX_LENGTH, NAME_MAX_LENGTH, fillPlayerSeats, parseOpeningSettings, resolveFirstOfficer,
   type ActiveGameStatus, type HostedFrame, type OpeningSettings, type RoomReply,
 } from "../../../shared/protocol.js";
 import { isPlayerCount, type GameSetupOptions, type PlayerCount } from "../../../shared/types.js";
 import { BotAI, type BotPlan } from "../ai/BotAI.js";
-import { activeBot, applyMove, assignSeatToBot, canAct, createGame, getLegalMoves, requestRecruitmentOrder, turnRevision, updateSavedGame, type GamePosition } from "../logic/RulesEngine.js";
+import { activeBot, applyMove, assignSeatToBot, canAct, createGame, getLegalMoves, turnRevision, updateSavedGame, type GamePosition } from "../logic/RulesEngine.js";
 import { ChatMessageState, GameState, PlayerState, syncGameState } from "../schema/GameState.js";
 import { getRoomStore, type RoomStore } from "./RoomStore.js";
 
@@ -80,6 +80,7 @@ function online(seat: Seat, now: number): boolean {
 function view(room: RoomRecord, now: number): unknown {
   const state = new GameState({
     hostId: room.hostId, capacity: room.capacity, deluxePrestige: room.deluxePrestige === true, balancedGame: room.balancedGame === true,
+    recruitmentInTurnOrder: room.recruitmentInTurnOrder === true,
   });
   state.openingMethod = room.opening?.method ?? "vote";
   state.openingNominee = room.opening?.method === "manual" ? room.opening.firstOfficerId : "";
@@ -129,6 +130,7 @@ export class HostedRooms {
         chat: [], nextChat: 1, botAt: null, botPlan: null,
         deluxePrestige: request.capacity === 5 && request.deluxePrestige === true,
         balancedGame: request.balancedGame === true,
+        recruitmentInTurnOrder: request.recruitmentInTurnOrder === true,
       };
       if (await this.store.compareAndSet(id, null, JSON.stringify(room))) return frame(room, seat, now, { token: `${id}:${secret}` });
     }
@@ -261,13 +263,6 @@ export class HostedRooms {
         this.commit(room, result.position, now);
         return { ok: true } satisfies RoomReply;
       }
-      case "requestRecruitmentOrder": {
-        if (!room.game) return { ok: false, error: "notInRoom" } satisfies RoomReply;
-        const result = requestRecruitmentOrder(room.game, seat.id, request.payload);
-        if (!result.ok) return result satisfies RoomReply;
-        if (result.position !== room.game) this.commit(room, result.position, now);
-        return { ok: true } satisfies RoomReply;
-      }
       case "chat": {
         const message = text(request.payload, CHAT_MAX_LENGTH);
         if (!message) return { ok: false, error: "emptyChat" } satisfies RoomReply;
@@ -298,9 +293,7 @@ export class HostedRooms {
     room.game = game;
     if (!sameBotTurn) {
       room.botPlan = plan;
-      const delay = game.recruitmentPrivilegePending
-        ? Math.max(this.botDelay, BOT_RECRUITMENT_ORDER_DELAY) : this.botDelay;
-      room.botAt = bot ? now + delay : null;
+      room.botAt = bot ? now + this.botDelay : null;
     }
   }
 

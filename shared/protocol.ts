@@ -71,13 +71,6 @@ export function resolveFirstOfficer(
   return selectedFirstOfficer(players, options, votes);
 }
 
-export interface RecruitmentOrderRequest {
-  round: number;
-  rolePicks: number;
-}
-
-export const BOT_RECRUITMENT_ORDER_DELAY = 4000;
-
 export interface TurnOptions {
   revision: number;
   moves: GameMove[];

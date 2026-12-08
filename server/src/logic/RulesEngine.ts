@@ -17,6 +17,7 @@ export interface GamePosition {
   players: PlayerBoard[];
   playerCount: PlayerCount;
   balancedGame?: boolean;
+  recruitmentInTurnOrder?: boolean;
   firstOfficerSeat: number;
   activeSeat: number | null;
   roleOwnerSeat: number | null;
@@ -35,6 +36,7 @@ export interface GamePosition {
   prestigeReserve: number;
   colonyDrones: number;
   recruitmentPrivilegePending?: true;
+  // Older saves can have accepted an order request for the current phase.
   recruitmentOrderRequested?: true;
   recruitmentTurns?: Record<string, number>;
   warehouseTurns?: Record<string, number>;
@@ -99,7 +101,8 @@ export function createGame(
   }
 
   const rules = PLAYER_COUNT_RULES[count];
-  const { balancedGame = false, deluxePrestige = false } = typeof setup === "boolean" ? { deluxePrestige: setup } : setup;
+  const { balancedGame = false, deluxePrestige = false, recruitmentInTurnOrder = false } =
+    typeof setup === "boolean" ? { deluxePrestige: setup } : setup;
   const firstOfficerSeat = seats.findIndex(({ id }) => id === firstOfficerId);
   if (firstOfficerSeat < 0) throw new RangeError("Il Primo Ufficiale deve occupare un posto in partita.");
   const startingSilicon = count === 2 ? 1 : count === 5 ? 3 : 2;
@@ -121,7 +124,7 @@ export function createGame(
 
   const game: GamePosition = {
     revision: 1, round: 1, phase: "roleSelection", players, playerCount: count, firstOfficerSeat, activeSeat: firstOfficerSeat,
-    balancedGame,
+    balancedGame, recruitmentInTurnOrder,
     roleOwnerSeat: null, activeRole: null, pendingRole: null, rolePicks: 0, phaseTurns: 0,
     roles: rules.roles.map((id) => ({ id, credits: 0, chosenBy: null })),
     sectorDeck, sectorShuffleSeed, discardedSectors: [], offer: [], explorerDrewExtra: false, minesRemaining: remaining.mine,
@@ -409,9 +412,7 @@ export function getLegalMoves(game: GamePosition, playerId: string): GameMove[] 
       return constructionMoves(game, player);
     case "recruit":
       if (!game.recruitmentPrivilegePending) return recruitmentMoves(player);
-      return (game.droneReserve > 0 ? [true, false] : [false]).flatMap((take): GameMove[] =>
-        game.recruitmentOrderRequested ? [{ kind: "recruitPrivilege", take, sequential: true }]
-          : [{ kind: "recruitPrivilege", take }, { kind: "recruitPrivilege", take, sequential: true }]);
+      return (game.droneReserve > 0 ? [true, false] : [false]).map((take) => ({ kind: "recruitPrivilege", take }));
     case "produce":
       return [{ kind: "produce" }, { kind: "pass" }];
     case "produceBonus":
@@ -920,26 +921,6 @@ export function applyMove(game: GamePosition, playerId: string, request: unknown
   return { ok: true, position };
 }
 
-export function requestRecruitmentOrder(game: GamePosition, playerId: string, request: unknown): ApplyMoveResult {
-  if (game.phase === "finished") return { ok: false, error: "gameFinished" };
-  const player = game.players.find(({ id }) => id === playerId);
-  if (game.phase !== "recruit" || (!game.recruitmentPrivilegePending && !game.recruitmentTurns) || !player || player.isBot
-    || !isRecord(request) || request.round !== game.round || request.rolePicks !== game.rolePicks) {
-    return { ok: false, error: "illegalMove" };
-  }
-  if (game.recruitmentOrderRequested) return { ok: true, position: game };
-  const position = structuredClone(game);
-  position.revision++;
-  position.recruitmentOrderRequested = true;
-  if (position.recruitmentTurns) {
-    delete position.recruitmentTurns;
-    position.activeSeat = position.roleOwnerSeat;
-    position.phaseTurns = 0;
-  }
-  logEvent(position, `${player.name} chiede di assegnare i Droni in ordine di turno.`, playerId);
-  return { ok: true, position };
-}
-
 function applyLegalMove(game: GamePosition, player: PlayerBoard, move: GameMove): void {
   switch (move.kind) {
     case "chooseRole":
@@ -975,8 +956,9 @@ function applyLegalMove(game: GamePosition, player: PlayerBoard, move: GameMove)
     case "recruitPrivilege":
       delete game.recruitmentPrivilegePending;
       distributeDrones(game, move.take);
-      if (move.sequential) game.recruitmentOrderRequested = true;
-      else game.recruitmentTurns = Object.fromEntries(game.players.map(({ id }) => [id, game.revision]));
+      if (!game.recruitmentInTurnOrder && !game.recruitmentOrderRequested) {
+        game.recruitmentTurns = Object.fromEntries(game.players.map(({ id }) => [id, game.revision]));
+      }
       break;
     case "transferDrone":
       moveDrone(player, move.from, move.to);

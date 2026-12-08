@@ -34,8 +34,6 @@ interface TurnConsoleProps {
   onStaff: (value: boolean) => void;
   onWaiveEngineeringBonus: (value: boolean) => void;
   onMineDiscount: (value: number | undefined) => void;
-  requestingOrder: boolean;
-  onRequestOrder: () => void;
   onMove: (move: GameMove) => void;
   onWarehouse: () => void;
 }
@@ -53,15 +51,14 @@ export function Market({ view }: { view: GameView }) {
 }
 
 export function TurnConsole({ game, self, choices, motions, turn, syncing, placement, staff, waiveEngineeringBonus, mineDiscount,
-  droneSource, onPlacement, onStaff, onWaiveEngineeringBonus, onMineDiscount, requestingOrder, onRequestOrder, onMove, onWarehouse }: TurnConsoleProps) {
+  droneSource, onPlacement, onStaff, onWaiveEngineeringBonus, onMineDiscount, onMove, onWarehouse }: TurnConsoleProps) {
   const [draft, setDraft] = useState<{ scope: string; moves: Extract<GameMove, { kind: "build" }>[] }>();
   const [waived, setWaived] = useState<{ revision: number; bonuses: PayoutBonusId[] }>();
   const scope = `${game.round}/${game.rolePicks}/${game.activePlayerId}`;
   const simultaneous = isSimultaneousPhase(game);
   const parallelAction = game.phase === "warehouse" ? "Organizza il magazzino" : "Assegna i tuoi Droni";
-  const recruitment = choices.filter((move) => move.kind === "recruitPrivilege" && Boolean(move.sequential) === game.recruitmentOrderRequested);
-  const takeExtra = recruitment.find((move) => move.kind === "recruitPrivilege" && move.take);
-  const skipExtra = recruitment.find((move) => move.kind === "recruitPrivilege" && !move.take);
+  const takeExtra = choices.find((move) => move.kind === "recruitPrivilege" && move.take);
+  const skipExtra = choices.find((move) => move.kind === "recruitPrivilege" && !move.take);
   const actor = game.players.find(({ id }) => id === game.activePlayerId);
   const has = (kind: GameMove["kind"]) => choices.some((choice) => choice.kind === kind);
   const roleChoices = new Set(choices.filter((choice) => choice.kind === "chooseRole").map(({ role }) => role));
@@ -188,22 +185,15 @@ export function TurnConsole({ game, self, choices, motions, turn, syncing, place
         onMove={onMove} onClose={() => setDraft(undefined)} />}
     </div>}
 
-    {game.phase === "recruit" && (game.recruitmentChoosingOrder || simultaneous || game.recruitmentOrderRequested) && <div className="phase-content">
-      {game.recruitmentOrderRequested
-        ? <p className="phase-instruction" role="status">Assegnazione in ordine richiesta. Inizia il Reclutatore.</p>
-        : <><p className="phase-instruction">L’assegnazione è simultanea. Ogni gilda può chiedere di procedere in ordine fino all’ultima conferma.</p>
-          <button type="button" className="button secondary full" disabled={requestingOrder} onClick={onRequestOrder}>Chiedi l’assegnazione in ordine</button></>}
-    </div>}
-
     {turn && game.phase === "recruit" && <div className="phase-content">
-      {game.recruitmentChoosingOrder ? <>
+      {game.recruitmentPrivilegePending ? <>
         {takeExtra && <>
           <p className="phase-instruction">Come Reclutatore puoi prendere un Drone extra dalla riserva prima di distribuire quelli della Nave Coloniale.</p>
-          <button type="button" className="button primary full" disabled={requestingOrder} onClick={() => onMove(takeExtra)}>
+          <button type="button" className="button primary full" onClick={() => onMove(takeExtra)}>
             <Bot size={17} aria-hidden="true" /> Prendi il Drone extra
           </button>
         </>}
-        {skipExtra && <button type="button" className={takeExtra ? "button secondary full" : "button primary full"} disabled={requestingOrder} onClick={() => onMove(skipExtra)}>
+        {skipExtra && <button type="button" className={takeExtra ? "button secondary full" : "button primary full"} onClick={() => onMove(skipExtra)}>
           {takeExtra ? "Rinuncia al Drone extra" : "Distribuisci i Droni"}
         </button>}
       </> : !syncing && <>
@@ -270,7 +260,7 @@ export function TurnConsole({ game, self, choices, motions, turn, syncing, place
     {!turn && game.phase !== "roleSelection" && <div className="empty-note">
       {game.phase === "warehouse" ? <PackageCheck size={18} aria-hidden="true" /> : game.phase === "produce" || game.phase === "produceBonus" ? <Factory size={18} aria-hidden="true" /> : <Compass size={18} aria-hidden="true" />}
       {simultaneous ? (game.phase === "warehouse" ? "Hai confermato il Magazzino. I Cargo pieni scaricheranno dopo l’ultima conferma." : "Hai confermato le assegnazioni. La fase termina dopo l’ultima conferma.")
-        : game.recruitmentChoosingOrder ? "In attesa che il Reclutatore distribuisca i Droni."
+        : game.recruitmentPrivilegePending ? "In attesa che il Reclutatore distribuisca i Droni."
         : actor?.connected || actor?.isBot ? "La fase prosegue in ordine di turno." : "Il giocatore sta tentando di riconnettersi."}
     </div>}
   </section>;

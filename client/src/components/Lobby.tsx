@@ -62,6 +62,7 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
   const [capacity, setCapacity] = useState<PlayerCount>(3);
   const [deluxePrestige, setDeluxePrestige] = useState(false);
   const [balancedGame, setBalancedGame] = useState(false);
+  const [recruitmentInTurnOrder, setRecruitmentInTurnOrder] = useState(false);
   const [name, setName] = useState("");
   const [code, setCode] = useState(invite);
   const busy = status === "connecting" || status === "reconnecting" || Boolean(roomCode && !view);
@@ -87,7 +88,9 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim() || busy) return;
-    if (mode === "create") onCreate({ name: name.trim(), capacity, deluxePrestige: capacity === 5 && deluxePrestige, balancedGame });
+    if (mode === "create") onCreate({
+      name: name.trim(), capacity, deluxePrestige: capacity === 5 && deluxePrestige, balancedGame, recruitmentInTurnOrder,
+    });
     else if (code.trim()) onJoin(name.trim(), code.trim());
   }
 
@@ -136,6 +139,7 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
             ? `${DELUXE_PRESTIGE_RESERVE} (Deluxe)`
             : `${PLAYER_COUNT_RULES[5].prestigeReserve} (classica)`}</p>}
           {view.balancedGame && <p className="inline-tip">Variante Balanced Game attiva</p>}
+          <p className="inline-tip">Assegnazione dei Droni · {view.recruitmentInTurnOrder ? "In ordine di turno" : "Simultanea"}</p>
           {error && <p className="error-note" role="alert">{error}</p>}
           {host ? <div>
             <label className="field-label" htmlFor="opening-method">Come scegliere il Primo Ufficiale</label>
@@ -195,6 +199,16 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
                 <option value="classic">Classica · {PLAYER_COUNT_RULES[5].prestigeReserve} punti</option>
                 <option value="deluxe">Deluxe · {DELUXE_PRESTIGE_RESERVE} punti</option>
               </select>
+            </div>}
+            {mode === "create" && <div>
+              <label className="field-label" htmlFor="recruitment-order">Assegnazione dei Droni</label>
+              <select id="recruitment-order" value={recruitmentInTurnOrder ? "ordered" : "simultaneous"}
+                onChange={(event) => setRecruitmentInTurnOrder(event.currentTarget.value === "ordered")}
+                aria-describedby="recruitment-order-rules" disabled={busy}>
+                <option value="simultaneous">Simultanea</option>
+                <option value="ordered">In ordine di turno</option>
+              </select>
+              <small id="recruitment-order-rules">Vale per ogni fase Reclutatore. In ordine di turno, inizia il Reclutatore.</small>
             </div>}
             {mode === "create" && <div>
               <label className="choice-toggle">

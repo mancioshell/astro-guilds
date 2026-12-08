@@ -56,8 +56,8 @@ export interface GameView {
   productionBonus: ProductionBonus | "";
   shippingPrivilegeAvailable: boolean;
   goodsSupply: Inventory;
-  recruitmentChoosingOrder: boolean;
-  recruitmentOrderRequested: boolean;
+  recruitmentPrivilegePending: boolean;
+  recruitmentInTurnOrder: boolean;
   openingMethod: OpeningMethod;
   openingNominee: string;
   endReasons: EndReason[];

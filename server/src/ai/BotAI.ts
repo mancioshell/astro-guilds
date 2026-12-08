@@ -285,7 +285,7 @@ export function rankBotMoves(game: GamePosition, playerId: string): RankedMove[]
         return value - move.slot * 0.001 - (move.rearrange ? 0.04 : 0);
       }
       case "transferDrone": return staffedValue(game, previewDroneTransfer(player, move), progress) - baseline;
-      case "recruitPrivilege": return Number(move.take) - Number(Boolean(move.sequential)) * 0.1;
+      case "recruitPrivilege": return Number(move.take);
       case "productionBonus": return goodsValue(game, move.resource) + (player.goods[move.resource] === 1 ? 0.16 : 0);
       case "produce": return 1;
       case "laboratoryBonus": return Number(move.take);

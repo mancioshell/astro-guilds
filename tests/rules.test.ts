@@ -200,9 +200,7 @@ test("il Drone extra del Reclutatore è facoltativo e precede la distribuzione",
     assert.equal(active(game).parkingDrones, 0);
     assert.deepEqual(options(game), [
       { kind: "recruitPrivilege", take: true },
-      { kind: "recruitPrivilege", take: true, sequential: true },
       { kind: "recruitPrivilege", take: false },
-      { kind: "recruitPrivilege", take: false, sequential: true },
     ]);
     game = play(game, { kind: "recruitPrivilege", take });
     assert.equal(game.droneReserve, reserve - Number(take));
@@ -213,16 +211,13 @@ test("il Drone extra del Reclutatore è facoltativo e precede la distribuzione",
   const game = createGame(seats(2), 21);
   game.droneReserve = 0;
   let empty = play(game, { kind: "chooseRole", role: "recruiter" });
-  assert.deepEqual(options(empty), [
-    { kind: "recruitPrivilege", take: false },
-    { kind: "recruitPrivilege", take: false, sequential: true },
-  ]);
+  assert.deepEqual(options(empty), [{ kind: "recruitPrivilege", take: false }]);
   empty = play(empty, { kind: "recruitPrivilege", take: false });
   assert.equal(empty.colonyDrones, 0);
   assert(!options(empty).some(({ kind }) => kind === "recruitPrivilege"));
 });
 
-test("ogni gilda si può assegnare Droni simultaneamente oppure in ordine di turno", () => {
+test("l’impostazione iniziale determina l’ordine di assegnazione in tutte le fasi Reclutatore", () => {
   const staged = play(createGame(seats(2), 21), { kind: "chooseRole", role: "recruiter" });
   const transfer = { kind: "transferDrone", from: "parking", to: "sector:0" } as const;
   const finish = { kind: "finishRecruitment" } as const;
@@ -242,11 +237,25 @@ test("ogni gilda si può assegnare Droni simultaneamente oppure in ordine di tur
   assert.equal(game.phase, "roleSelection");
   assert.equal(game.colonyDrones, 2);
 
-  game = play(staged, { kind: "recruitPrivilege", take: false, sequential: true });
+  game = createGame(seats(3), 21, "p0", { recruitmentInTurnOrder: true });
+  game = play(game, { kind: "chooseRole", role: "recruiter" });
+  assert.deepEqual(options(game), [{ kind: "recruitPrivilege", take: true }, { kind: "recruitPrivilege", take: false }]);
+  game = play(game, { kind: "recruitPrivilege", take: false });
   assert.deepEqual(getLegalMoves(game, "p1"), []);
   assert.deepEqual(applyMove(game, "p1", { revision: game.revision, move: transfer }), { ok: false, error: "notYourTurn" });
   game = play(play(game, transfer), finish);
   assert.deepEqual(getLegalMoves(game, "p1"), [transfer]);
+  assert.deepEqual(getLegalMoves(game, "p2"), []);
+  game = settle(game);
+  game = settle(play(game, { kind: "chooseRole", role: "merchant" }));
+  game = settle(play(game, { kind: "chooseRole", role: "explorer" }));
+  assert.equal(game.round, 2);
+  game = play(game, { kind: "chooseRole", role: "recruiter" });
+  game = play(game, { kind: "recruitPrivilege", take: false });
+  assert.equal(active(game).id, "p1");
+  assert.deepEqual(getLegalMoves(game, "p0"), []);
+  assert.deepEqual(getLegalMoves(game, "p2"), []);
+  assert.equal(game.recruitmentTurns, undefined);
 });
 
 test("a cinque giocatori il Silicio segue l’ordine del Primo Ufficiale selezionato", () => {

@@ -252,33 +252,35 @@ test("il metodo per il Primo Ufficiale è condiviso e il sorteggio include tutti
   assert.equal(started.state.firstOfficerId, guest.playerId);
 });
 
-test("una gilda può richiedere l’ordine prima che il Reclutatore distribuisca i Droni", async (t) => {
+test("la stanza conserva l’assegnazione in ordine anche dopo la riconnessione", async (t) => {
   const db = new SqliteRoomStore(":memory:");
   t.after(() => db.close());
   const rooms = new HostedRooms(db);
-  const host = await frame(rooms, { action: "create", name: "Ada", capacity: 2 });
+  const host = await frame(rooms, { action: "create", name: "Ada", capacity: 2, recruitmentInTurnOrder: true });
   const guest = await frame(rooms, { action: "join", name: "Lin", roomId: host.roomId });
   assert(host.token && guest.token);
+  assert.equal(guest.state.recruitmentInTurnOrder, true);
   const started = await message(rooms, host.token, "start");
   const chosen = await move(rooms, host.token, started.state.revision, { kind: "chooseRole", role: "recruiter" });
   const confirmed = await move(rooms, host.token, chosen.state.revision, { kind: "confirmRole" });
-  assert(confirmed.state.recruitmentChoosingOrder);
-  const request = { round: confirmed.state.round, rolePicks: confirmed.state.rolePicks };
-  const ordered = await message(rooms, guest.token, "requestRecruitmentOrder", request);
-  assert.deepEqual(ordered.reply, { ok: true });
-  assert.equal(ordered.state.recruitmentOrderRequested, true);
-  const unchanged = await message(rooms, guest.token, "requestRecruitmentOrder", request);
-  assert.equal(unchanged.state.revision, ordered.state.revision);
-  assert.deepEqual((await move(rooms, host.token, confirmed.state.revision, { kind: "recruitPrivilege", take: false })).reply,
-    { ok: false, error: "staleRevision" });
-  const distributed = await move(rooms, host.token, ordered.state.revision, { kind: "recruitPrivilege", take: false, sequential: true });
+  assert(confirmed.state.recruitmentPrivilegePending);
+  const distributed = await move(rooms, host.token, confirmed.state.revision, { kind: "recruitPrivilege", take: false });
   assert.deepEqual(distributed.reply, { ok: true });
-  assert.equal(distributed.state.recruitmentChoosingOrder, false);
-  assert.deepEqual((await message(rooms, guest.token, "options")).reply, { revision: distributed.state.revision, moves: [] });
-  assert.deepEqual((await message(rooms, guest.token, "requestRecruitmentOrder", request)).reply, { ok: false, error: "illegalMove" });
+  assert.equal(distributed.state.recruitmentPrivilegePending, false);
+  const reopened = new HostedRooms(db);
+  const resumed = await frame(reopened, { action: "resume", token: guest.token });
+  assert(resumed.token);
+  assert.equal(resumed.state.recruitmentInTurnOrder, true);
+  assert.equal(resumed.state.activePlayerId, host.playerId);
+  assert.deepEqual((await message(reopened, resumed.token, "options")).reply, { revision: distributed.state.revision, moves: [] });
+  const transfer = { kind: "transferDrone", from: "parking", to: "sector:0" } as const;
+  const assigned = await move(reopened, host.token, resumed.state.revision, transfer);
+  const next = await move(reopened, host.token, assigned.state.revision, { kind: "finishRecruitment" });
+  assert.equal(next.state.activePlayerId, guest.playerId);
+  assert.deepEqual((await message(reopened, resumed.token, "options")).reply, { revision: next.state.revision, moves: [transfer] });
 });
 
-test("l’assegnazione può passare in ordine dopo una conferma senza spostare i Droni", async (t) => {
+test("una partita salvata con una richiesta già accettata completa quella fase in ordine", async (t) => {
   const db = new SqliteRoomStore(":memory:");
   t.after(() => db.close());
   const rooms = new HostedRooms(db);
@@ -288,27 +290,28 @@ test("l’assegnazione può passare in ordine dopo una conferma senza spostare i
   const started = await message(rooms, host.token, "start");
   const chosen = await move(rooms, host.token, started.state.revision, { kind: "chooseRole", role: "recruiter" });
   const confirmed = await move(rooms, host.token, chosen.state.revision, { kind: "confirmRole" });
+  const raw = await db.read(host.roomId);
+  assert(raw);
+  const legacy = JSON.parse(raw) as { game: GamePosition; recruitmentInTurnOrder?: boolean };
+  delete legacy.recruitmentInTurnOrder;
+  delete legacy.game.recruitmentInTurnOrder;
+  legacy.game.recruitmentOrderRequested = true;
+  assert(await db.compareAndSet(host.roomId, raw, JSON.stringify(legacy)));
+
   const distributed = await move(rooms, host.token, confirmed.state.revision, { kind: "recruitPrivilege", take: false });
+  assert.deepEqual(distributed.reply, { ok: true });
+  assert.equal(distributed.state.recruitmentInTurnOrder, false);
+  assert.equal(distributed.state.activePlayerId, host.playerId);
+  assert(distributed.state.players.every(({ recruitmentRevision }) => recruitmentRevision === 0));
   const transfer = { kind: "transferDrone", from: "parking", to: "sector:0" } as const;
   const finish = { kind: "finishRecruitment" } as const;
-  const assigned = await move(rooms, guest.token, distributed.state.revision, transfer);
-  const done = await move(rooms, guest.token, assigned.state.revision, finish);
-  assert.equal(done.state.players[1]?.recruitmentRevision, 0);
-
-  const ordered = await message(rooms, guest.token, "requestRecruitmentOrder", {
-    round: done.state.round, rolePicks: done.state.rolePicks,
-  });
-  assert.deepEqual(ordered.reply, { ok: true });
-  assert.equal(ordered.state.activePlayerId, host.playerId);
-  assert(ordered.state.players.every(({ recruitmentRevision }) => recruitmentRevision === 0));
-  assert.equal(ordered.state.players[1]?.sectors[0]?.drones, 1);
-  assert.deepEqual((await move(rooms, host.token, distributed.state.revision, transfer)).reply, { ok: false, error: "staleRevision" });
-  const moved = await move(rooms, host.token, ordered.state.revision, transfer);
+  const moved = await move(rooms, host.token, distributed.state.revision, transfer);
   const next = await move(rooms, host.token, moved.state.revision, finish);
-  const completed = await move(rooms, guest.token, next.state.revision, finish);
+  const guestMoved = await move(rooms, guest.token, next.state.revision, transfer);
+  const completed = await move(rooms, guest.token, guestMoved.state.revision, finish);
   assert.equal(completed.state.phase, "roleSelection");
   assert.equal(completed.state.colonyDrones, 2);
-  assert.equal(completed.state.recruitmentOrderRequested, false);
+  assert.equal(completed.state.recruitmentInTurnOrder, false);
 });
 
 test("i bot avanzano sui successivi aggiornamenti, conservando il turno lato server", async (t) => {

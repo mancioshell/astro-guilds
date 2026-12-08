@@ -127,8 +127,8 @@ export const GameState = schema({
   motions: t.array(GameMotionState),
   pendingRole: t.string<RoleId | "">().default(""),
   goodsSupply: GoodsState,
-  recruitmentChoosingOrder: t.boolean().default(false),
-  recruitmentOrderRequested: t.boolean().default(false),
+  recruitmentPrivilegePending: t.boolean().default(false),
+  recruitmentInTurnOrder: t.boolean().default(false),
   openingMethod: t.string<OpeningMethod>().default("vote"),
   openingNominee: t.string().default(""),
   productionOutput: GoodsState,
@@ -194,8 +194,8 @@ export function syncGameState(target: GameState, game: GamePosition): void {
   Object.assign(target.goodsSupply, game.supply?.goods ?? GOODS_SUPPLY);
   const producer = game.phase === "produce" && game.activeSeat !== null ? game.players[game.activeSeat] : undefined;
   Object.assign(target.productionOutput, producer ? getAvailableProduction(game, producer) : emptyInventory());
-  target.recruitmentChoosingOrder = game.phase === "recruit" && Boolean(game.recruitmentPrivilegePending);
-  target.recruitmentOrderRequested = Boolean(game.recruitmentOrderRequested);
+  target.recruitmentPrivilegePending = game.phase === "recruit" && Boolean(game.recruitmentPrivilegePending);
+  target.recruitmentInTurnOrder = game.recruitmentInTurnOrder === true;
 
   // L'ordine della lobby può differire dall'ordine definitivo dei posti.
   const connections = new Map(target.players.map((player) => [player.id, player.connected]));

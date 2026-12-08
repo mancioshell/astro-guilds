@@ -4,7 +4,7 @@ import { GameState } from "../../server/src/schema/GameState.js";
 import type { GameView } from "./gameView.js";
 import { connectRelay } from "./colyseusRelay.js";
 
-type RoomMessage = "options" | "score" | "start" | "voteOpening" | "setOpening" | "move" | "requestRecruitmentOrder" | "chat" | "suspend";
+type RoomMessage = "options" | "score" | "start" | "voteOpening" | "setOpening" | "move" | "chat" | "suspend";
 
 export interface GameConnection {
   readonly roomId: string;
