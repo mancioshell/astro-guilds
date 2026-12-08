@@ -42,6 +42,33 @@ test("la riserva Deluxe si salva nella stanza e si applica solo a cinque giocato
   }
 });
 
+test("solo l’organizzatore configura i singoli bot e i profili sopravvivono alla ripresa", async (t) => {
+  const store = new SqliteRoomStore(":memory:");
+  t.after(() => store.close());
+  const rooms = new HostedRooms(store);
+  const host = await frame(rooms, { action: "create", name: "Ada", capacity: 4 });
+  const guest = await frame(rooms, { action: "join", name: "Lin", roomId: host.roomId });
+  assert(host.token && guest.token);
+  const vela = { playerId: "bot:1", difficulty: "expert", personality: "building" };
+  const orione = { playerId: "bot:2", difficulty: "cadet", personality: "trade" };
+  assert.deepEqual((await message(rooms, guest.token, "setBotProfile", vela)).reply, { ok: false, error: "hostOnly" });
+  assert.deepEqual((await message(rooms, host.token, "setBotProfile", { ...vela, playerId: "bot:3" })).reply,
+    { ok: false, error: "invalidBotProfile" });
+  assert.deepEqual((await message(rooms, host.token, "setBotProfile", { ...vela, difficulty: "missing" })).reply,
+    { ok: false, error: "invalidBotProfile" });
+  assert.deepEqual((await message(rooms, host.token, "setBotProfile", vela)).reply, { ok: true });
+  assert.deepEqual((await message(rooms, host.token, "setBotProfile", orione)).reply, { ok: true });
+
+  const reopened = new HostedRooms(store);
+  const lobby = await frame(reopened, { action: "sync", token: guest.token });
+  assert.deepEqual(lobby.state.botProfiles, [vela, orione]);
+  const started = await message(reopened, host.token, "start");
+  assert.deepEqual(started.state.botProfiles, [vela, orione]);
+  assert.deepEqual((await message(reopened, host.token, "setBotProfile", vela)).reply, { ok: false, error: "alreadyStarted" });
+  const resumed = await frame(rooms, { action: "resume", token: guest.token });
+  assert.deepEqual(resumed.state.botProfiles, [vela, orione]);
+});
+
 test("Balanced Game si conserva tra la creazione, l’avvio e la ripresa della stanza", async (t) => {
   const store = new SqliteRoomStore(":memory:");
   t.after(() => store.close());

@@ -3,6 +3,7 @@
 import { AlertCircle, ChevronRight, CircleHelp, Home, Layers3, Satellite, Store, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BUILDINGS } from "../../shared/buildings.js";
+import type { BotProfileSelection } from "../../shared/bots.js";
 import type { OpeningSettings, RoomError, RoomReply, TurnOptions } from "../../shared/protocol.js";
 import { ROLE_NAMES, type DroneLocation, type GameMove, type MoveRequest } from "../../shared/types.js";
 import { Board } from "./components/Board.js";
@@ -28,6 +29,7 @@ const ERRORS: Record<RoomError, string> = {
   hostOnly: "Solo l’organizzatore può cambiare le impostazioni e avviare la partita.",
   alreadyStarted: "La partita è già iniziata.",
   invalidFirstOfficer: "Il Primo Ufficiale selezionato non è più disponibile. Scegli un altro posto.",
+  invalidBotProfile: "Il profilo del bot o il suo posto non è più disponibile.",
   emptyChat: "Scrivi un messaggio prima di inviarlo.",
   chatCooldown: "Attendi un istante prima di inviare un altro messaggio.",
 };
@@ -303,15 +305,18 @@ export default function App({ invite }: { invite: string }) {
     }
   }
 
-  async function setOpening(choice: string | OpeningSettings): Promise<void> {
+  async function updateLobby(
+    message: "voteOpening" | "setOpening" | "setBotProfile",
+    choice: string | OpeningSettings | BotProfileSelection,
+  ): Promise<void> {
     if (!room || voting) return;
     setVoting(true);
     connection.setError("");
     try {
-      const reply = await room.request<string | OpeningSettings, RoomReply>(typeof choice === "string" ? "voteOpening" : "setOpening", choice);
+      const reply = await room.request<string | OpeningSettings | BotProfileSelection, RoomReply>(message, choice);
       if (!reply.ok) connection.setError(ERRORS[reply.error]);
     } catch {
-      connection.setError("La scelta del Primo Ufficiale non è stata confermata.");
+      connection.setError("La modifica alle impostazioni della stanza non è stata confermata.");
     } finally {
       setVoting(false);
     }
@@ -327,7 +332,8 @@ export default function App({ invite }: { invite: string }) {
         {...(room ? { roomCode: room.roomId } : {})} view={game} selfId={room?.sessionId ?? ""} starting={starting} voting={voting}
         onCreate={(options) => void connection.create(options)}
         onJoin={(name, code) => void connection.join(name, code)}
-        onStart={() => void start()} onVote={(id) => void setOpening(id)} onOpening={(settings) => void setOpening(settings)}
+        onStart={() => void start()} onVote={(id) => void updateLobby("voteOpening", id)} onOpening={(settings) => void updateLobby("setOpening", settings)}
+        onBotProfile={(settings) => void updateLobby("setBotProfile", settings)}
         onLeave={connection.leave} onRules={onRules}
         activeGames={connection.activeGames} onResume={(match) => void connection.resume(match)} />}
     {room && !game && <div className="sr-only" role="status"><ProgressButton label="Caricamento della stanza" /></div>}

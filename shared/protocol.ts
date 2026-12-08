@@ -1,11 +1,13 @@
 import type { EndReason, GameMove, GamePhase, GameSetupOptions, MoveError, PlayerCount, PlayerSetup } from "./types.js";
+import { BOT_NAMES } from "./bots.js";
+
+export { BOT_NAMES };
 
 export const ROOM_TYPE = "astro_guilds";
 export const RELAY_ROOM_TYPE = "astro_guilds_relay";
 export const RELAY_PATH = "/api/colyseus";
 export const NAME_MAX_LENGTH = 24;
 export const CHAT_MAX_LENGTH = 240;
-export const BOT_NAMES = ["Vela", "Orione", "Nova", "Altair"] as const;
 export const ACTIVE_GAMES_PATH = "/active-games";
 export const ACTIVE_GAMES_BATCH_SIZE = 24;
 
@@ -76,7 +78,7 @@ export interface TurnOptions {
   moves: GameMove[];
 }
 
-export type RoomError = MoveError | "notInRoom" | "hostOnly" | "alreadyStarted" | "invalidFirstOfficer" | "emptyChat" | "chatCooldown";
+export type RoomError = MoveError | "notInRoom" | "hostOnly" | "alreadyStarted" | "invalidFirstOfficer" | "invalidBotProfile" | "emptyChat" | "chatCooldown";
 export type RoomReply = { ok: true } | { ok: false; error: RoomError };
 
 export interface ActiveGameSeat {

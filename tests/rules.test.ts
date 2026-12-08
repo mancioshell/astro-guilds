@@ -860,6 +860,44 @@ function checkPieces(game: GamePosition): void {
   assert.equal(drones, PLAYER_COUNT_RULES[game.playerCount].droneReserve + game.playerCount);
 }
 
+test("il registro associa la gilda e il ruolo alla scelta e alle azioni successive", () => {
+  let game = play(createGame(seats(2), 21), { kind: "chooseRole", role: "explorer" });
+  assert.equal(game.events[0]!.role, undefined);
+  assert.deepEqual(game.events.at(-1), {
+    id: 2, round: 1, playerId: "p0", role: "explorer", message: "Pilota 0 sceglie Esploratore.",
+  });
+  game = play(game, { kind: "exploreMine", slot: 1 });
+  game = play(game, { kind: "exploreOffer", index: 0, slot: 1 });
+  assert.deepEqual(game.events.slice(-2).map(({ playerId, role }) => [playerId, role]), [["p0", "explorer"], ["p1", "explorer"]]);
+  const state = new GameState();
+  syncGameState(state, game);
+  assert.equal(state.events.at(-1)?.role, "explorer");
+});
+
+test("le personalità danno priorità diverse ai Settori utili in apertura", () => {
+  const game = play(createGame(seats(2), 21), { kind: "chooseRole", role: "explorer" });
+  game.offer = ["energy", "crystals"];
+  const score = (personality: Parameters<typeof rankBotMoves>[2], index: number) =>
+    rankBotMoves(game, "p0", personality).find(({ move }) => move.kind === "exploreOffer" && move.slot === 1 && move.index === index)!.score;
+  assert(score("shipping", 0) > score("trade", 0));
+  assert(score("trade", 1) > score("shipping", 1));
+  assert(rankBotMoves(game, "p0", "building").find(({ move }) => move.kind === "exploreMine")!.score
+    > rankBotMoves(game, "p0").find(({ move }) => move.kind === "exploreMine")!.score);
+});
+
+test("l’Esperto simula mosse legali senza dipendere dall’ordine reale del mazzo o dal Prestigio rivale", () => {
+  const game = createGame(seats(2), 21, "p0", { botProfiles: [{ playerId: "p0", difficulty: "expert", personality: "balanced" }] });
+  const snapshot = structuredClone(game);
+  const move = new BotAI().chooseMove(game, "p0");
+  assert(move);
+  assert.deepEqual(game, snapshot);
+  assert(applyMove(game, "p0", { revision: game.revision, move }).ok);
+  game.sectorDeck.reverse();
+  game.sectorShuffleSeed++;
+  game.players[1]!.prestige = 40;
+  assert.deepEqual(new BotAI().chooseMove(game, "p0"), move);
+});
+
 test("il bot sceglie il Cargo che limita la spedizione avversaria a parità di carico proprio", () => {
   let game = createGame(seats(2), 21);
   game.players[0]!.goods.energy = 2;

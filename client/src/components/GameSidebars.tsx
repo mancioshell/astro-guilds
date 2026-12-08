@@ -1,11 +1,13 @@
 import { Bot, Crown, Layers3, MessageCircle, Satellite, ScrollText, Send, Trophy, Users, Warehouse } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CHAT_MAX_LENGTH } from "../../../shared/protocol.js";
-import { PLAYER_COUNT_RULES, RESOURCE_IDS, availableGoods, isPlayerCount, type GameMotion } from "../../../shared/types.js";
+import { BOT_DIFFICULTIES, BOT_PERSONALITIES, STANDARD_BOT_PROFILE } from "../../../shared/bots.js";
+import { PLAYER_COUNT_RULES, RESOURCE_IDS, ROLE_NAMES, availableGoods, isPlayerCount, type GameMotion, type RoleId } from "../../../shared/types.js";
 import { END_REASON_NAMES, isSimultaneousPhase, simultaneousRevision, type GameView } from "../gameView.js";
-import { PlayerMetrics, ResourceChip, tone } from "./GameIcons.js";
+import { PlayerMetrics, ResourceChip, ROLE_VISUALS, tone } from "./GameIcons.js";
 
 const PLAYER_COLORS = ["#8bf5d4", "#99b6ff", "#d2afff", "#ffbd91", "#ff9bbd"] as const;
+const LOGGED_ROLES = Object.keys(ROLE_NAMES) as RoleId[];
 
 export function Fleet({ game, selfId, myPrestige, selected, motions, onSelect }: {
   game: GameView; selfId: string; myPrestige: number; selected: string; motions: readonly GameMotion[]; onSelect: (id: string) => void;
@@ -19,6 +21,7 @@ export function Fleet({ game, selfId, myPrestige, selected, motions, onSelect }:
       {game.players.map((player, index) => {
         const active = simultaneous ? simultaneousRevision(player) > 0 : player.id === game.activePlayerId;
         const officer = player.id === game.firstOfficerId;
+        const profile = game.botProfiles?.find(({ playerId }) => playerId === player.id) ?? STANDARD_BOT_PROFILE;
         const motion = recent.get(player.id);
         const MotionIcon = motion?.kind === "droneTransferred" ? Bot : motion?.kind === "cargoLoaded" ? Satellite : Layers3;
         return <button type="button" className="fleet-player" key={player.id} style={tone(PLAYER_COLORS[index] ?? PLAYER_COLORS[0])}
@@ -27,7 +30,9 @@ export function Fleet({ game, selfId, myPrestige, selected, motions, onSelect }:
             {motion && <span className="fleet-motion" key={motion.id} data-motion={motion.kind} aria-hidden="true"><MotionIcon size={11} /></span>}
           </span>
           <span className="fleet-copy"><strong>{player.name}{player.id === selfId && <small> Tu</small>}</strong>
-            <span>{active ? simultaneous ? parallelAction : "Di turno" : simultaneous ? "Ha confermato" : player.isBot ? "Bot" : player.connected ? "Connesso" : "In riconnessione"}</span></span>
+            <span>{active ? simultaneous ? parallelAction : "Di turno" : simultaneous ? "Ha confermato" : player.isBot ? "Bot" : player.connected ? "Connesso" : "In riconnessione"}</span>
+            {player.isBot && <span>{BOT_DIFFICULTIES[profile.difficulty]} · {BOT_PERSONALITIES[profile.personality].name}</span>}
+          </span>
           {officer && <span className="officer-icon" title="Primo Ufficiale"><Crown size={15} aria-label="Primo Ufficiale" /></span>}
           <PlayerMetrics credits={player.credits} prestige={player.id === selfId && game.phase !== "finished" ? myPrestige : player.prestige} />
           <span className="fleet-resources" role="group" aria-label="Risorse">
@@ -56,6 +61,38 @@ export function Supplies({ game }: { game: GameView }) {
 }
 
 const clock = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit" });
+
+function eventRows(game: GameView) {
+  const guilds = new Map(game.players.map((player, index) => [player.id, { name: player.name, color: PLAYER_COLORS[index] ?? PLAYER_COLORS[0] }]));
+  let round = 0;
+  let previousRole: RoleId | undefined;
+  return game.events.map((event) => {
+    if (round !== event.round) {
+      round = event.round;
+      previousRole = undefined;
+    }
+    const actor = guilds.get(event.playerId);
+    const prefix = actor ? `${actor.name} ` : "";
+    const message = prefix && event.message.startsWith(prefix) ? event.message.slice(prefix.length) : event.message;
+    const selected = actor && LOGGED_ROLES.find((role) => message.startsWith(`sceglie ${ROLE_NAMES[role]}`));
+    if (event.role || selected) previousRole = event.role || selected;
+    const role = event.role || (actor && prefix && event.message.startsWith(prefix) ? previousRole : undefined);
+    const appearance = role ? ROLE_VISUALS[role] : undefined;
+    const Icon = appearance?.icon;
+    return <div className="event-row" key={event.id}>
+      <span className="event-round">R{event.round}</span>
+      <div className="event-action">
+        {(actor || role) && <div className="event-tags">
+          {actor && <strong className="event-tag" style={tone(actor.color)}>{actor.name}</strong>}
+          {role && appearance && <span className="event-tag" style={tone(appearance.color)}>
+            {Icon && <Icon size={12} aria-hidden="true" />}{ROLE_NAMES[role]}
+          </span>}
+        </div>}
+        <p>{message}</p>
+      </div>
+    </div>;
+  });
+}
 
 export function GameActivity({ game, selfId, chatDisabled, onChat }: { game: GameView; selfId: string; chatDisabled: boolean; onChat: (message: string) => Promise<boolean> }) {
   const [channel, setChannel] = useState<"events" | "chat">("events");
@@ -87,9 +124,7 @@ export function GameActivity({ game, selfId, chatDisabled, onChat }: { game: Gam
         const area = event.currentTarget;
         sticky.current = area.scrollHeight - area.scrollTop - area.clientHeight < 28;
       }}>
-      {channel === "events" ? game.events.map((event) => <div className="event-row" key={event.id}>
-        <span className="event-round">R{event.round}</span><p>{event.message}</p>
-      </div>) : game.chat.length > 0 ? game.chat.map((entry) => <div className="chat-item" key={entry.id} data-self={entry.playerId === selfId}>
+      {channel === "events" ? eventRows(game) : game.chat.length > 0 ? game.chat.map((entry) => <div className="chat-item" key={entry.id} data-self={entry.playerId === selfId}>
         <div><strong>{entry.playerName}</strong><time dateTime={new Date(entry.sentAt).toISOString()}>{clock.format(entry.sentAt)}</time></div><p>{entry.message}</p>
       </div>) : <p className="empty-note">Nessun messaggio nella chat.</p>}
     </div>

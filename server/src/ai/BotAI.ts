@@ -1,12 +1,14 @@
 import { BUILDING_IDS, BUILDINGS, planBuildingArrangement, researchCredits } from "../../../shared/buildings.js";
+import { STANDARD_BOT_PROFILE, type BotPersonality } from "../../../shared/bots.js";
 import {
   BOARD_COLUMNS, BOARD_ROWS, BOARD_SLOTS, MARKET_VALUES, PLAYER_COUNT_RULES, RESOURCE_IDS, SECTOR_SUPPLY, availableGoods,
   type GameMove, type PlayerBoard, type Resource, type RoleId, type SectorKind,
 } from "../../../shared/types.js";
 import {
-  applyMove, finalBuildingBonus, getBuildingCost, getCargoLoad, getLegalMoves, getOccupiedBuildingSlots,
+  applyMove, canSellResource, finalBuildingBonus, getBuildingCost, getCargoLoad, getLegalMoves, getOccupiedBuildingSlots,
   getProduction, getShippingBonus, getTradeIncome, previewDroneTransfer, turnRevision, type GamePosition,
 } from "../logic/RulesEngine.js";
+import { botRandom, distinctMoves, searchBotMove } from "./BotSearch.js";
 
 type Transfer = Extract<GameMove, { kind: "transferDrone" }>;
 type BuildMove = Extract<GameMove, { kind: "build" }>;
@@ -294,15 +296,25 @@ function merchantValue(context: Evaluation, rivalry: number): number {
   return own - rival * rivalry;
 }
 
-function roleUtility(context: Evaluation, candidate: RoleId): number {
+function roleUtility(context: Evaluation, candidate: RoleId, quick: boolean): number {
   const { game, player, credit, progress } = context;
   const treasure = game.roles.find(({ id }) => id === candidate)!.credits;
   const rivalry = (game.playerCount === 2 ? 0.58 : 0.31) + progress * 0.17;
-  if (candidate === "commander") return commanderValue(game, player) + treasure * credit;
-  if (candidate === "merchant") return merchantValue(context, rivalry) + treasure * credit;
+  if (!quick && candidate === "commander") return commanderValue(game, player) + treasure * credit;
+  if (!quick && candidate === "merchant") return merchantValue(context, rivalry) + treasure * credit;
   const supplies = candidate === "producer" ? availableGoods(game.players, game.market, game.ships, game.supply?.goods) : null;
   const value = (board: PlayerBoard, owner: boolean): number => {
     switch (candidate) {
+      case "commander": {
+        const loads = RESOURCE_IDS.map((resource) => Math.max(0, ...game.ships.map((ship) => getCargoLoad(game, board, resource, ship))));
+        const units = loads.sort((left, right) => right - left).slice(0, game.ships.length).reduce((sum, load) => sum + load, 0);
+        return units + Number(owner && units > 0);
+      }
+      case "merchant": {
+        const market = { ...game, activeRole: "merchant" as const, roleOwnerSeat: owner ? game.activeSeat : null };
+        return Math.max(0, ...RESOURCE_IDS.filter((resource) => canSellResource(market, board, resource))
+          .map((resource) => saleValue(market, board, { kind: "sell", resource }, credit)));
+      }
       case "explorer": {
         if (board.sectors.length === BOARD_SLOTS) return 0;
         const shipyard = board.buildings.some((tile) => tile.drones > 0 && BUILDINGS[tile.id].effect.kind === "advancedExploration");
@@ -332,11 +344,18 @@ function roleUtility(context: Evaluation, candidate: RoleId): number {
           for (let slot = 0; slot < BOARD_SLOTS; slot++) {
             if (occupied.has(slot) || (wide && ((slot + 1) % BOARD_COLUMNS === 0 || occupied.has(slot + 1)))) continue;
             best = Math.max(best, scoreBuild(next, { kind: "build", building, slot }, pairs));
+            if (quick) break;
           }
         }
         return best;
       }
-      case "recruiter": return recruitmentValue(game, board, owner, progress);
+      case "recruiter": {
+        if (!quick) return recruitmentValue(game, board, owner, progress);
+        const openings = board.sectors.filter(({ drones }) => drones === 0).length
+          + board.buildings.reduce((sum, { id, drones }) => sum + BUILDINGS[id].maxDrones - drones, 0);
+        const arrivals = game.colonyDrones / game.playerCount + Number(owner && game.droneReserve > 0);
+        return Math.min(openings, board.parkingDrones + arrivals) * (1.3 - progress * 0.65);
+      }
       case "producer": {
         const output = getProduction(board);
         for (const resource of RESOURCE_IDS) output[resource] = Math.min(output[resource], supplies![resource]);
@@ -376,7 +395,53 @@ export interface RankedMove {
   score: number;
 }
 
-export function rankBotMoves(game: GamePosition, playerId: string): RankedMove[] {
+function strategyAdjustment(personality: BotPersonality, context: Evaluation, move: GameMove): number {
+  if (personality === "balanced") return 0;
+  const { game, progress } = context;
+  const development = 1 - progress;
+  if (move.kind === "chooseRole") {
+    if (personality === "shipping" && move.role === "commander") return 0.18 + progress * 0.32;
+    if (personality === "trade" && move.role === "merchant") return development * 0.40;
+    if (personality === "building" && move.role === "engineer") return 0.32 + progress * 0.30;
+  }
+  if (move.kind === "exploreMine" && personality === "building") return development * 1.05;
+  if (move.kind === "exploreOffer" || move.kind === "productionBonus") {
+    const resource = move.kind === "exploreOffer" ? game.offer[move.index]! : move.resource;
+    if (personality === "shipping" && resource === "energy") return 0.85 * development;
+    if (personality === "trade") return MARKET_VALUES[resource] * 0.20 * development;
+  }
+  if (move.kind === "build") {
+    const { effect, slots, prestige } = BUILDINGS[move.building];
+    if (personality === "shipping" && (effect.kind === "shippingBonus" || effect.kind === "privateShipping" || effect.kind === "warehouse")) {
+      return 0.45 + development * 0.85;
+    }
+    if (personality === "trade" && (effect.kind === "tradeBonus" || effect.kind === "tradeDuplicates" || effect.kind === "productionBonus")) {
+      return development * 1.45;
+    }
+    if (personality === "building") return (prestige * 0.17 + Number(slots === 2) * 0.55) * (0.65 + progress);
+  }
+  if (move.kind === "sell" && personality === "trade") return MARKET_VALUES[move.resource] * development * 0.14;
+  return 0;
+}
+
+function positionValues(game: GamePosition): number[] {
+  if (game.phase === "finished") {
+    const results = new Map(game.results.map((score) => [score.playerId, score]));
+    return game.players.map(({ id }) => {
+      const score = results.get(id)!;
+      return score.totalPrestige + score.tiebreaker * 0.001;
+    });
+  }
+  const progress = progressOf(game);
+  return game.players.map((board) => {
+    const goods = RESOURCE_IDS.reduce((sum, resource) => sum + board.goods[resource] * goodsValue(game, resource), 0);
+    const credits = board.credits * creditValue(game, board, progress) * 0.72;
+    return board.prestige + staffedValue(game, board, progress) + goods * (0.65 - progress * 0.47) + credits
+      + board.sectors.length * (1 - progress) * 0.30;
+  });
+}
+
+export function rankBotMoves(game: GamePosition, playerId: string, personality: BotPersonality = "balanced", quick = false): RankedMove[] {
   const legal = getLegalMoves(game, playerId);
   if (legal.length === 0) return [];
   const player = game.players.find(({ id }) => id === playerId)!;
@@ -406,7 +471,7 @@ export function rankBotMoves(game: GamePosition, playerId: string): RankedMove[]
 
   function score(move: GameMove): number {
     switch (move.kind) {
-      case "chooseRole": return roleUtility(context, move.role);
+      case "chooseRole": return roleUtility(context, move.role, quick);
       case "confirmRole": return move.waiveBonus ? 0 : 1;
       case "exploreMine": return mine + (move.staff ? 0.8 : 0) - move.slot * 0.001;
       case "exploreDeck": return expectedSector + (player.sectors.length < BOARD_SLOTS - 1 ? 2 : 0) - move.slot * 0.001;
@@ -429,11 +494,11 @@ export function rankBotMoves(game: GamePosition, playerId: string): RankedMove[]
       case "laboratoryBonus": return Number(move.take);
       case "sell": return saleValue(game, player, move, credit);
       case "loadCargo":
-      case "shipPrivate": return scoreShipping(move);
+      case "shipPrivate": return quick ? cargoPriority(game, player, move) : scoreShipping(move);
       case "store": return storageValue(game, player, move) - move.keepTypes.filter((resource) => player.goods[resource] === 1).length * 0.001;
       case "finishRecruitment":
       case "cancelRole": return 0;
-      case "pass": return game.phase === "ship" ? scoreShipping(move) : 0;
+      case "pass": return game.phase === "ship" && !quick ? scoreShipping(move) : 0;
     }
   }
 
@@ -444,7 +509,7 @@ export function rankBotMoves(game: GamePosition, playerId: string): RankedMove[]
       arrangements.set(choice.slot, positions);
       move = { ...choice, positions };
     }
-    return { move, score: score(move) };
+    return { move, score: score(move) + strategyAdjustment(personality, context, move) };
   }).sort((left, right) => right.score - left.score);
 }
 
@@ -456,7 +521,8 @@ export class BotAI {
   get plan(): BotPlan | undefined { return this.nextTransfer; }
 
   chooseMove(game: GamePosition, playerId: string): GameMove | undefined {
-    const ranked = rankBotMoves(game, playerId);
+    const profile = game.botProfiles?.find((profile) => profile.playerId === playerId) ?? STANDARD_BOT_PROFILE;
+    const ranked = rankBotMoves(game, playerId, profile.personality, profile.difficulty === "cadet");
     const previous = this.nextTransfer;
     this.nextTransfer = undefined;
     if (ranked[0]?.move.kind === "recruitPrivilege") return ranked[0].move;
@@ -469,7 +535,24 @@ export class BotAI {
     }
 
     const best = ranked[0];
-    if (game.phase !== "recruit" || !best || best.score > EPSILON) return best?.move;
+    if (!best) return undefined;
+    if (game.phase !== "recruit") {
+      const strategic = game.phase === "roleSelection" || game.phase === "build" || game.phase === "explore"
+        || game.phase === "trade" || game.phase === "ship";
+      if (strategic && profile.difficulty === "expert") {
+        return searchBotMove(game, playerId, ranked, (position, id) => {
+          const personality = position.botProfiles?.find(({ playerId }) => playerId === id)?.personality ?? "balanced";
+          return rankBotMoves(position, id, personality, true);
+        }, positionValues);
+      }
+      if (strategic && profile.difficulty === "cadet") {
+        const alternatives = distinctMoves(ranked, 3).filter(({ score }) => best.score - score <= 1.4);
+        const random = botRandom(game, playerId)();
+        return alternatives[random < 0.17 ? 2 : random < 0.52 ? 1 : 0]?.move ?? best.move;
+      }
+      return best.move;
+    }
+    if (best.score > EPSILON) return best.move;
 
     // Cerca una coppia di trasferimenti che migliori il risultato, poi completa il piano.
     const seat = game.players.findIndex(({ id }) => id === playerId);
@@ -480,7 +563,7 @@ export class BotAI {
       if (move.kind !== "transferDrone") continue;
       const players = [...game.players];
       players[seat] = previewDroneTransfer(player, move);
-      const probe = rankBotMoves({ ...game, players }, playerId)[0];
+      const probe = rankBotMoves({ ...game, players }, playerId, profile.personality)[0];
       if (probe?.move.kind === "transferDrone" && score + probe.score > bestGain) {
         bestGain = score + probe.score;
         first = move;

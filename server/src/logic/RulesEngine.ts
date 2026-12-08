@@ -1,4 +1,5 @@
 import { BUILDING_IDS, BUILDINGS, activeMineCount, availableBuildingSlots, buildingPrice, colonyRefillSize, customsPrestige, getBuildingStock, getOccupiedBuildingSlots, payoutAmount, payoutBonuses, planBuildingArrangement, researchCredits, validBuildingArrangement, type BuildingEffect, type BuildingId } from "../../../shared/buildings.js";
+import { defaultLobbyBotProfile, type BotProfileSelection } from "../../../shared/bots.js";
 import {
   BOARD_SLOTS, DELUXE_PRESTIGE_RESERVE, DUEL_SUPPLY, MARKET_CAPACITY, MARKET_VALUES, PLAYER_COUNT_RULES,
   RESOURCE_IDS, RESOURCE_NAMES, ROLE_NAMES, SECTOR_SUPPLY, availableGoods, emptyInventory, isPlayerCount,
@@ -16,8 +17,10 @@ export interface GamePosition {
   phase: GamePhase;
   players: PlayerBoard[];
   playerCount: PlayerCount;
+  deluxePrestige?: boolean;
   balancedGame?: boolean;
   recruitmentInTurnOrder?: boolean;
+  botProfiles?: readonly BotProfileSelection[];
   firstOfficerSeat: number;
   activeSeat: number | null;
   roleOwnerSeat: number | null;
@@ -101,7 +104,7 @@ export function createGame(
   }
 
   const rules = PLAYER_COUNT_RULES[count];
-  const { balancedGame = false, deluxePrestige = false, recruitmentInTurnOrder = false } =
+  const { balancedGame = false, deluxePrestige = false, recruitmentInTurnOrder = false, botProfiles = [] } =
     typeof setup === "boolean" ? { deluxePrestige: setup } : setup;
   const firstOfficerSeat = seats.findIndex(({ id }) => id === firstOfficerId);
   if (firstOfficerSeat < 0) throw new RangeError("Il Primo Ufficiale deve occupare un posto in partita.");
@@ -124,7 +127,11 @@ export function createGame(
 
   const game: GamePosition = {
     revision: 1, round: 1, phase: "roleSelection", players, playerCount: count, firstOfficerSeat, activeSeat: firstOfficerSeat,
+    deluxePrestige: count === 5 && deluxePrestige,
     balancedGame, recruitmentInTurnOrder,
+    botProfiles: seats.filter(({ isBot }) => isBot).map(({ id: playerId }) => ({
+      playerId, ...(botProfiles.find((profile) => profile.playerId === playerId) ?? defaultLobbyBotProfile(playerId)),
+    })),
     roleOwnerSeat: null, activeRole: null, pendingRole: null, rolePicks: 0, phaseTurns: 0,
     roles: rules.roles.map((id) => ({ id, credits: 0, chosenBy: null })),
     sectorDeck, sectorShuffleSeed, discardedSectors: [], offer: [], explorerDrewExtra: false, minesRemaining: remaining.mine,
@@ -145,8 +152,8 @@ export function createGame(
   return game;
 }
 
-function logEvent(game: GamePosition, message: string, playerId: string | null = null): void {
-  game.events.push({ id: game.nextEventId++, round: game.round, playerId, message });
+function logEvent(game: GamePosition, message: string, playerId: string | null = null, role = game.activeRole): void {
+  game.events.push({ id: game.nextEventId++, round: game.round, playerId, message, ...(role ? { role } : {}) });
   if (game.events.length > MAX_EVENTS) game.events.shift();
 }
 
@@ -163,7 +170,7 @@ export function assignSeatToBot(game: GamePosition, playerId: string): GamePosit
   position.revision++;
   player.isBot = true;
   if (position.activeSeat === seat) position.pendingRole = null;
-  logEvent(position, `Un bot prende il comando della plancia di ${player.name}.`, player.id);
+  logEvent(position, `Un bot prende il comando della plancia di ${player.name}.`, player.id, null);
   return position;
 }
 
@@ -799,6 +806,12 @@ function moveDrone(player: PlayerBoard, from: DroneLocation, to: DroneLocation):
 }
 
 /** Proietta un trasferimento già validato senza modificare la plancia corrente. */
+function droneLocationLabel(location: DroneLocation): string {
+  if (location === "parking") return "Parcheggio";
+  const [kind, slot] = location.split(":");
+  return `${kind === "sector" ? "Settore" : "Struttura"} ${Number(slot) + 1}`;
+}
+
 export function previewDroneTransfer(player: PlayerBoard, move: Extract<GameMove, { kind: "transferDrone" }>): PlayerBoard {
   const projected = structuredClone(player);
   moveDrone(projected, move.from, move.to);
@@ -831,7 +844,8 @@ function storeGoods(game: GamePosition, player: PlayerBoard, keepTypes: readonly
     discarded += player.goods[resource] - kept;
     player.goods[resource] = kept;
   }
-  if (discarded > 0) logEvent(game, `${player.name} scarta ${discarded} unità di risorsa.`, player.id);
+  const detail = discarded > 0 ? ` e scarta ${discarded} unità di risorsa` : "";
+  logEvent(game, `${player.name} conferma il magazzino${detail}.`, player.id);
   confirmSimultaneousAction(game, player, unloadFullShips);
 }
 
@@ -961,8 +975,10 @@ function applyLegalMove(game: GamePosition, player: PlayerBoard, move: GameMove)
       moveDrone(player, move.from, move.to);
       if (game.recruitmentTurns) game.recruitmentTurns[player.id] = game.revision;
       recordMotion(game, player, { kind: "droneTransferred", from: move.from, to: move.to });
+      logEvent(game, `${player.name} sposta un Drone da ${droneLocationLabel(move.from)} a ${droneLocationLabel(move.to)}.`, player.id);
       break;
     case "finishRecruitment":
+      logEvent(game, `${player.name} conferma l’assegnazione dei Droni.`, player.id);
       confirmSimultaneousAction(game, player, refillColonyShip);
       break;
     case "produce":
@@ -1008,10 +1024,12 @@ function applyLegalMove(game: GamePosition, player: PlayerBoard, move: GameMove)
       } else if (game.phase === "produceBonus") {
         closeProduction(game);
       } else if (game.phase === "ship") {
+        logEvent(game, `${player.name} passa il turno di spedizione.`, player.id);
         game.cargoPasses++;
         game.activeSeat = nextSeat(game);
         continueCargo(game);
       } else {
+        logEvent(game, `${player.name} passa.`, player.id);
         completeAction(game);
       }
       break;

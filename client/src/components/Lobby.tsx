@@ -1,5 +1,6 @@
 import { ArrowRight, Bot, Check, ChevronRight, CircleHelp, Compass, Copy, Crown, Hexagon, History, Link, Orbit, Rocket, Satellite, Users, Zap } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { BOT_DIFFICULTIES, BOT_PERSONALITIES, defaultLobbyBotProfile, type BotDifficulty, type BotPersonality, type BotProfileSelection } from "../../../shared/bots.js";
 import { NAME_MAX_LENGTH, fillPlayerSeats, selectedFirstOfficer, type ActiveGameStatus, type CreateRoomOptions, type OpeningMethod, type OpeningSettings } from "../../../shared/protocol.js";
 import { DELUXE_PRESTIGE_RESERVE, PLAYER_COUNT_RULES, type PlayerCount } from "../../../shared/types.js";
 import { PHASE_NAMES, type GameView } from "../gameView.js";
@@ -48,6 +49,7 @@ interface LobbyProps {
   onStart: () => void;
   onVote: (id: string) => void;
   onOpening: (settings: OpeningSettings) => void;
+  onBotProfile: (settings: BotProfileSelection) => void;
   onLeave: () => void;
   onRules: () => void;
   activeGames: ActiveGamesState;
@@ -57,7 +59,7 @@ interface LobbyProps {
 const OPENING_METHODS = { vote: "Votazione", random: "Sorteggio", manual: "Scelta concordata" } as const;
 
 export function Lobby({ invite, status, error, roomCode, view, selfId, starting, voting,
-  onCreate, onJoin, onStart, onVote, onOpening, onLeave, onRules, activeGames, onResume }: LobbyProps) {
+  onCreate, onJoin, onStart, onVote, onOpening, onBotProfile, onLeave, onRules, activeGames, onResume }: LobbyProps) {
   const [mode, setMode] = useState<"create" | "join">(invite ? "join" : "create");
   const [capacity, setCapacity] = useState<PlayerCount>(3);
   const [deluxePrestige, setDeluxePrestige] = useState(false);
@@ -69,6 +71,7 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
   const host = view?.hostId === selfId;
   const slots = view ? Array.from({ length: view.capacity }, (_, index) => view.players[index]) : [];
   const starters = view?.phase === "lobby" ? fillPlayerSeats(view.players, view.capacity) : [];
+  const bots = starters.filter(({ isBot }) => isBot);
   const votes = view?.players.map(({ openingVote }) => openingVote) ?? [];
   const ownVote = view?.players.find(({ id }) => id === selfId)?.openingVote;
   const selectedVote = starters.find(({ id }) => id === ownVote)?.id ?? "";
@@ -135,6 +138,34 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
               {player && player.id === view.hostId && <Crown size={16} className="text-gold" aria-label="Organizzatore" />}
             </div>)}
           </div>
+          {bots.length > 0 && <details className="rounded-lg border border-[#35495e] px-3 py-2">
+            <summary className="cursor-pointer text-sm font-semibold">Bot della partita</summary>
+            <div className="mt-2 grid gap-3">
+              {bots.map(({ id, name }) => {
+                const profile = view.botProfiles?.find(({ playerId }) => playerId === id) ?? defaultLobbyBotProfile(id);
+                return <fieldset key={id} className="grid gap-1" disabled={starting || busy || voting}>
+                  <legend className="mb-1 text-sm font-semibold">{name}</legend>
+                  {host ? <div className="grid grid-cols-2 gap-2">
+                    <label className="text-xs">Difficoltà <span className="sr-only">di {name}</span>
+                      <select value={profile.difficulty} onChange={(event) => onBotProfile({
+                        ...profile, playerId: id, difficulty: event.currentTarget.value as BotDifficulty,
+                      })}>
+                        {Object.entries(BOT_DIFFICULTIES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-xs">Personalità <span className="sr-only">di {name}</span>
+                      <select value={profile.personality} onChange={(event) => onBotProfile({
+                        ...profile, playerId: id, personality: event.currentTarget.value as BotPersonality,
+                      })}>
+                        {Object.entries(BOT_PERSONALITIES).map(([value, { name }]) => <option value={value} key={value}>{name}</option>)}
+                      </select>
+                    </label>
+                  </div> : <small>{BOT_DIFFICULTIES[profile.difficulty]} · {BOT_PERSONALITIES[profile.personality].name}</small>}
+                  <small>{BOT_PERSONALITIES[profile.personality].description}</small>
+                </fieldset>;
+              })}
+            </div>
+          </details>}
           {view.capacity === 5 && <p className="inline-tip">Riserva iniziale di Prestigio · {view.deluxePrestige
             ? `${DELUXE_PRESTIGE_RESERVE} (Deluxe)`
             : `${PLAYER_COUNT_RULES[5].prestigeReserve} (classica)`}</p>}

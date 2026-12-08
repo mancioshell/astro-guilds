@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
+import { parseBotProfileSelection } from "../../../shared/bots.js";
 import {
   ACTIVE_GAMES_BATCH_SIZE, CHAT_MAX_LENGTH, NAME_MAX_LENGTH, fillPlayerSeats, parseOpeningSettings, resolveFirstOfficer,
   type ActiveGameStatus, type HostedFrame, type OpeningSettings, type RoomReply,
@@ -6,7 +7,7 @@ import {
 import { isPlayerCount, type GameSetupOptions, type PlayerCount } from "../../../shared/types.js";
 import { BotAI, type BotPlan } from "../ai/BotAI.js";
 import { activeBot, applyMove, assignSeatToBot, canAct, createGame, getLegalMoves, turnRevision, updateSavedGame, type GamePosition } from "../logic/RulesEngine.js";
-import { ChatMessageState, GameState, PlayerState, syncGameState } from "../schema/GameState.js";
+import { BotProfileState, ChatMessageState, GameState, PlayerState, syncGameState } from "../schema/GameState.js";
 import { getRoomStore, type RoomStore } from "./RoomStore.js";
 
 const HEARTBEAT_INTERVAL = 5_000;
@@ -88,6 +89,7 @@ function view(room: RoomRecord, now: number): unknown {
     id: seat.id, name: seat.name, connected: online(seat, now), isBot: false, openingVote: seat.openingVote ?? "",
   }));
   if (room.game) syncGameState(state, room.game);
+  else for (const profile of room.botProfiles ?? []) state.botProfiles.push(new BotProfileState(profile));
   for (const entry of room.chat) state.chat.push(new ChatMessageState(entry));
   return state.toJSON();
 }
@@ -240,6 +242,14 @@ export class HostedRooms {
         const opening = parseOpeningSettings(players, request.payload);
         if (!opening) return { ok: false, error: "invalidFirstOfficer" } satisfies RoomReply;
         room.opening = opening;
+        return { ok: true } satisfies RoomReply;
+      }
+      case "setBotProfile": {
+        if (room.game) return { ok: false, error: "alreadyStarted" } satisfies RoomReply;
+        if (room.hostId !== seat.id) return { ok: false, error: "hostOnly" } satisfies RoomReply;
+        const profile = parseBotProfileSelection(request.payload, room.capacity - room.seats.length);
+        if (!profile) return { ok: false, error: "invalidBotProfile" } satisfies RoomReply;
+        room.botProfiles = [...(room.botProfiles ?? []).filter(({ playerId }) => playerId !== profile.playerId), profile];
         return { ok: true } satisfies RoomReply;
       }
       case "start": {

@@ -1,10 +1,11 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { Room, ServerError, type Client } from "colyseus";
+import { parseBotProfileSelection } from "../../../shared/bots.js";
 import { CHAT_MAX_LENGTH, NAME_MAX_LENGTH, fillPlayerSeats, parseOpeningSettings, resolveFirstOfficer, type ActiveGameStatus, type JoinOptions, type OpeningSettings, type RoomReply, type TurnOptions } from "../../../shared/protocol.js";
 import { isPlayerCount } from "../../../shared/types.js";
 import { BotAI } from "../ai/BotAI.js";
 import { activeBot, applyMove, assignSeatToBot, canAct, createGame, getLegalMoves, turnRevision, type GamePosition } from "../logic/RulesEngine.js";
-import { ChatMessageState, GameState, PlayerState, syncGameState } from "../schema/GameState.js";
+import { BotProfileState, ChatMessageState, GameState, PlayerState, syncGameState } from "../schema/GameState.js";
 
 const CHAT_LIMIT = 80;
 
@@ -44,6 +45,7 @@ export class AstroGuildsRoom extends Room<{ state: GameState }> {
     this.onMessage<unknown>("start", (client, payload): RoomReply => this.startGame(client, payload));
     this.onMessage<unknown>("voteOpening", (client, payload): RoomReply => this.voteOpening(client, payload));
     this.onMessage<unknown>("setOpening", (client, payload): RoomReply => this.setOpening(client, payload));
+    this.onMessage<unknown>("setBotProfile", (client, payload): RoomReply => this.setBotProfile(client, payload));
     this.onMessage("suspend", (client): RoomReply => this.suspend(client));
     this.onMessage<unknown>("move", (client, payload): RoomReply => this.play(client, payload));
     this.onMessage<unknown>("chat", (client, payload): RoomReply => this.addChat(client, payload));
@@ -129,7 +131,10 @@ export class AstroGuildsRoom extends Room<{ state: GameState }> {
     const players = fillPlayerSeats(this.state.players.map(({ id, name }) => ({ id, name, isBot: false })), this.state.capacity);
     const firstOfficerId = resolveFirstOfficer(players, payload, this.state.players.map(({ openingVote }) => openingVote), this.opening, randomInt);
     if (!firstOfficerId) return { ok: false, error: "invalidFirstOfficer" };
-    this.commit(createGame(players, randomBytes(4).readUInt32LE(), firstOfficerId, this.state));
+    const { deluxePrestige, balancedGame, recruitmentInTurnOrder, botProfiles } = this.state;
+    this.commit(createGame(players, randomBytes(4).readUInt32LE(), firstOfficerId, {
+      deluxePrestige, balancedGame, recruitmentInTurnOrder, botProfiles: [...botProfiles],
+    }));
     void this.lock().catch((error: unknown) => console.error("Impossibile bloccare la stanza", error));
     return { ok: true };
   }
@@ -156,6 +161,17 @@ export class AstroGuildsRoom extends Room<{ state: GameState }> {
     this.opening = opening;
     this.state.openingMethod = opening.method;
     this.state.openingNominee = opening.method === "manual" ? opening.firstOfficerId : "";
+    return { ok: true };
+  }
+
+  private setBotProfile(client: Client, payload: unknown): RoomReply {
+    if (this.game) return { ok: false, error: "alreadyStarted" };
+    if (this.state.hostId !== client.sessionId) return { ok: false, error: "hostOnly" };
+    const profile = parseBotProfileSelection(payload, this.state.capacity - this.state.players.length);
+    if (!profile) return { ok: false, error: "invalidBotProfile" };
+    const current = this.state.botProfiles.find(({ playerId }) => playerId === profile.playerId);
+    if (current) Object.assign(current, profile);
+    else this.state.botProfiles.push(new BotProfileState(profile));
     return { ok: true };
   }
 

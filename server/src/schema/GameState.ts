@@ -1,5 +1,6 @@
 import { schema, t, type ArraySchema, type SchemaType } from "@colyseus/schema";
 import { BUILDING_IDS, type BuildingId } from "../../../shared/buildings.js";
+import type { BotDifficulty, BotPersonality } from "../../../shared/bots.js";
 import type { OpeningMethod } from "../../../shared/protocol.js";
 import { GOODS_SUPPLY, emptyInventory, type DroneLocation, type GameMotion, type GamePhase, type ProductionBonus, type Resource, type RoleId, type SectorKind } from "../../../shared/types.js";
 import { getAvailableProduction, type GamePosition } from "../logic/RulesEngine.js";
@@ -70,6 +71,7 @@ export const GameEventState = schema({
   round: t.number(),
   playerId: t.string().default(""),
   message: t.string(),
+  role: t.string<RoleId | "">().default(""),
 }, "GameEventState");
 export type GameEventState = SchemaType<typeof GameEventState>;
 
@@ -93,6 +95,12 @@ export const ChatMessageState = schema({
   message: t.string(),
   sentAt: t.number(),
 }, "ChatMessageState");
+
+export const BotProfileState = schema({
+  playerId: t.string(),
+  difficulty: t.string<BotDifficulty>(),
+  personality: t.string<BotPersonality>(),
+}, "BotProfileState");
 
 export const GameState = schema({
   revision: t.number().default(0),
@@ -134,6 +142,7 @@ export const GameState = schema({
   productionOutput: GoodsState,
   deluxePrestige: t.boolean().default(false),
   balancedGame: t.boolean().default(false),
+  botProfiles: t.array(BotProfileState),
 }, "GameState");
 export type GameState = SchemaType<typeof GameState>;
 
@@ -176,6 +185,9 @@ function syncHistory<Source extends { id: number }, Row extends { id: number }>(
 export function syncGameState(target: GameState, game: GamePosition): void {
   target.round = game.round;
   target.balancedGame = game.balancedGame === true;
+  syncRows(target.botProfiles, game.botProfiles ?? [], (profile) => new BotProfileState(profile), (row, profile) => {
+    Object.assign(row, profile);
+  });
   target.phase = game.phase;
   target.firstOfficerId = game.players[game.firstOfficerSeat]!.id;
   target.activePlayerId = game.activeSeat === null ? "" : game.players[game.activeSeat]!.id;

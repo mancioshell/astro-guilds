@@ -1,4 +1,5 @@
 import { colonyRefillSize, getOccupiedBuildingSlots, type BuildingId } from "../../shared/buildings.js";
+import type { BotProfileSelection } from "../../shared/bots.js";
 import type { OpeningMethod } from "../../shared/protocol.js";
 import {
   BOARD_SLOTS, DELUXE_PRESTIGE_RESERVE, PLAYER_COUNT_RULES,
@@ -17,7 +18,7 @@ export function isSimultaneousPhase(game: GameView): boolean {
 }
 export type PublicShip = Omit<CargoShip, "resource"> & { resource: Resource | "" };
 export type PublicRole = Omit<RoleCard, "chosenBy"> & { chosenBy: string };
-export type PublicEvent = Omit<GameEvent, "playerId"> & { playerId: string };
+export type PublicEvent = Omit<GameEvent, "playerId" | "role"> & { playerId: string; role?: RoleId | "" };
 
 export interface ChatEntry {
   id: number;
@@ -48,6 +49,7 @@ export interface GameView {
   prestigeReserve: number;
   deluxePrestige: boolean;
   balancedGame: boolean;
+  botProfiles?: BotProfileSelection[];
   minesRemaining: number;
   sectorDeckSize: number;
   discardedSectorCount: number;

@@ -12,6 +12,8 @@ Astro Guilds is a turn-based space strategy game for 2–5 players. Lead a guild
 
 Create a room, choose the number of seats, and share the invite link. Any empty seats become bots at launch. Choose the first **First Officer** by agreement, drawing lots, or voting. In a vote, seating order breaks ties and decides who starts if nobody votes.
 
+Open **Bot della partita** in the lobby to set each bot's difficulty and personality. **Cadet** uses a less precise evaluation, **Veteran** uses the full heuristic strategy, and **Expert** adds bounded Monte Carlo Tree Search to strategic choices. Expert simulations sample possible hidden Sector decks and estimate opponents' Prestige from public information. Balanced, Shipper, Trader, and Builder personalities emphasize different sources of income and Prestige as the game moves from opening to endgame.
+
 Each guild has 12 spaces for Sectors and Mines and another 12 for Structures. Each guild starts with one Sector. The table shows starting Sectors in order from the First Officer. The Colony Ship starts with one Drone per player, in addition to the Drone reserve below.
 
 | Guilds | Credits per guild | Starting Sectors | Drone reserve | Prestige pool | Cargo capacities |

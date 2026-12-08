@@ -1,4 +1,5 @@
 import type { BuildingId } from "./buildings.js";
+import type { BotProfileSelection } from "./bots.js";
 
 export const RESOURCE_IDS = ["energy", "silicon", "helium3", "titanium", "crystals"] as const;
 export type Resource = (typeof RESOURCE_IDS)[number];
@@ -86,6 +87,7 @@ export interface GameSetupOptions {
   deluxePrestige?: boolean;
   balancedGame?: boolean;
   recruitmentInTurnOrder?: boolean;
+  botProfiles?: readonly BotProfileSelection[];
 }
 
 export interface PlayerCountRules {
@@ -170,6 +172,7 @@ export interface GameEvent {
   id: number;
   round: number;
   playerId: string | null;
+  role?: RoleId;
   message: string;
 }
 
