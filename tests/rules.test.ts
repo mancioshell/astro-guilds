@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Decoder, Encoder, Reflection } from "@colyseus/schema";
+import { getMatchProgress } from "../client/src/gameView.js";
 import { BUILDING_IDS, BUILDINGS, getBuildingStock } from "../shared/buildings.js";
 import { BOARD_SLOTS, GOODS_SUPPLY, PLAYER_COUNT_RULES, RESOURCE_IDS, SECTOR_SUPPLY, availableGoods, type GameMove, type PlayerCount } from "../shared/types.js";
 import { BotAI, rankBotMoves } from "../server/src/ai/BotAI.js";
@@ -335,6 +336,38 @@ test("i Moduli Sviluppo dei salvataggi restano validi sulla plancia e fuori dal 
   syncGameState(state, building);
   assert.equal(state.buildingStock.has("developmentModule"), false);
   assert.equal(state.players[0]!.buildings[0]!.id, "developmentModule");
+});
+
+test("l’avanzamento del Prestigio usa la riserva classica o Deluxe di partenza", () => {
+  const game = createGame(seats(5), 21, "p0", { deluxePrestige: true });
+  const state = { ...game, capacity: 5 as const, deluxePrestige: true };
+  assert.equal(getMatchProgress(state).overall, 0);
+  assert.equal(getMatchProgress(state).initialPrestige, 126);
+  assert.equal(getMatchProgress({ ...state, prestigeReserve: 63 }).conditions.prestigeDepleted, 50);
+  assert.equal(getMatchProgress({ ...state, deluxePrestige: false, prestigeReserve: 61 }).conditions.prestigeDepleted, 50);
+});
+
+test("l’avanzamento delle Strutture conta gli slot della plancia più piena", () => {
+  const game = createGame(seats(2), 21);
+  game.players[0]!.buildings.push({ id: "smallWarehouse", slot: 0, drones: 0 });
+  game.players[1]!.buildings.push({ id: "technologyAcademy", slot: 0, drones: 1 }, { id: "tradeModule", slot: 2, drones: 1 });
+  const progress = getMatchProgress({ ...game, capacity: 2, deluxePrestige: false });
+  assert.equal(progress.occupiedSlots, 3);
+  assert.equal(progress.conditions.buildingBoardFull, 25);
+  assert.equal(progress.overall, 25);
+});
+
+test("l’avanzamento raggiunge il 100% quando scatta una condizione di fine partita", () => {
+  const game = createGame(seats(2), 21);
+  game.players[0]!.buildings.push({ id: "largeSiliconRefinery", slot: 0, drones: 0 });
+  game.players[1]!.buildings.push({ id: "largeHeliumExtractor", slot: 0, drones: 0 });
+  const state = { ...game, capacity: 2 as const, deluxePrestige: false, droneReserve: 6 };
+  assert.equal(getMatchProgress(state).refillDrones, 6);
+  assert.equal(getMatchProgress(state).conditions.droneShortage, 97);
+  assert.equal(getMatchProgress({ ...state, droneReserve: 5 }).overall, 99);
+  const triggered = getMatchProgress({ ...state, droneReserve: 0, endReasons: ["droneShortage", "buildingBoardFull"] });
+  assert.equal(triggered.overall, 100);
+  assert.deepEqual(triggered.conditions, { prestigeDepleted: 0, droneShortage: 100, buildingBoardFull: 100 });
 });
 
 test("la ricarica conta soltanto i posti Drone sulle strutture e rinvia l’epilogo", () => {

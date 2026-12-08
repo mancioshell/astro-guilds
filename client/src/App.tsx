@@ -7,7 +7,7 @@ import type { OpeningSettings, RoomError, RoomReply, TurnOptions } from "../../s
 import { ROLE_NAMES, type DroneLocation, type GameMove, type MoveRequest } from "../../shared/types.js";
 import { Board } from "./components/Board.js";
 import { CargoShips } from "./components/CargoShips.js";
-import { FinalRoundNotice, RoundBadge, isFinalRound } from "./components/FinalRoundNotice.js";
+import { FinalRoundNotice, MatchProgress, RoundBadge, isFinalRound } from "./components/FinalRoundNotice.js";
 import { Brand, ProgressButton, ROLE_VISUALS } from "./components/GameIcons.js";
 import { MarketLegendButton, MarketPrices, MarketReference, StructuresReference } from "./components/GameReference.js";
 import { Fleet, GameActivity, Results, Supplies } from "./components/GameSidebars.js";
@@ -199,6 +199,7 @@ function GameScreen({ room, game, connected, error, onError, onRules, onLeave, o
       <Brand />
       <div className="topbar-actions">
         <RoundBadge round={game.round} final={finalRound} />
+        <MatchProgress game={game} />
         <ShareCode code={room.roomId} />
         <button type="button" className="icon-button" onClick={onRules} title="Regole" aria-label="Regole"><CircleHelp size={20} /></button>
         <button type="button" className="icon-button" onClick={() => finished ? onLeave() : setLeavePrompt(true)} title="Schermata iniziale" aria-label="Torna alla schermata iniziale"><Home size={19} /></button>

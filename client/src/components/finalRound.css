@@ -1,6 +1,23 @@
 .game-shell[data-final-round="true"] > .topbar { position: sticky; top: 0; background: #171923; }
 .round-chip[data-final="true"] { min-height: 31px; border: 1px solid #ac7745; border-radius: 7px; color: #ffe2ac; background: #4a321f; font-weight: 750; }
 .round-chip[data-final="true"] :is(strong, svg) { color: #fff0cd; }
+.match-progress { display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 3px 6px; min-height: 36px; border: 1px solid #35495e; border-radius: 7px; padding: 4px 8px; color: #c5d6e5; background: #172534; white-space: nowrap; font-size: .73rem; cursor: pointer; }
+.match-progress:hover { border-color: var(--accent); }
+.match-progress :is(svg, strong) { color: var(--accent); }
+.match-progress strong, .match-progress-list li > div > span { font-variant-numeric: tabular-nums; }
+.match-progress[data-complete="true"] { border-color: #ac7745; color: #ffe2ac; background: #4a321f; }
+.match-progress[data-complete="true"] :is(svg, strong) { color: #fff0cd; }
+.match-progress-track { grid-column: 1 / -1; display: block; height: 4px; overflow: hidden; border-radius: 999px; background: #31455b; }
+.match-progress-track > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 180ms ease-out; }
+[data-complete="true"] > .match-progress-track > span { background: #ffc981; }
+.match-progress-body, .match-progress-list { display: grid; gap: 12px; }
+.match-progress-list li { display: grid; gap: 6px; border: 1px solid #31455b; border-radius: 8px; padding: 9px 11px; background: #142131; }
+.match-progress-list li > div { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; font-size: .86rem; }
+.match-progress-list li > div svg { color: var(--accent); }
+.match-progress-list li[data-complete="true"] { border-color: #ac7745; }
+.match-progress-list li[data-complete="true"] > div :is(svg, span) { color: #ffc981; }
+.match-progress-list li > p { color: var(--muted); font-size: .77rem; }
+
 .final-round-notice { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(210px, .7fr) minmax(0, 1fr); align-items: center; gap: 12px 22px; padding: 14px 16px; border: 1px solid #af7946; border-left: 4px solid #ffc981; border-radius: 11px; color: #ffdda4; background: linear-gradient(115deg, #462d1d, #2c231e 70%); }
 .final-round-intro { display: flex; align-items: center; gap: 11px; }
 .final-round-icon { display: grid; width: 43px; height: 43px; flex: none; place-items: center; border: 1px solid #ab794a; border-radius: 9px; color: #ffd58f; background: #674321; }
@@ -13,8 +30,14 @@
 .final-round-reasons p { font-size: .74rem; color: #ebd0ad; line-height: 1.32; }
 
 @media (max-width: 690px) {
+  .match-progress { grid-template-columns: auto auto; gap: 3px 4px; padding-inline: 5px; }
+  .match-progress-label { display: none; }
   .final-round-notice { order: -1; grid-template-columns: 1fr; gap: 8px; padding: 9px 10px; }
   .final-round-reasons { gap: 5px; }
   .round-chip[data-final="true"] { padding-inline: 5px; }
   .round-chip[data-final="true"] > strong { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .match-progress-track > span { transition: none; }
 }

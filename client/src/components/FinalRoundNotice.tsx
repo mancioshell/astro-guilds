@@ -1,7 +1,9 @@
-import { AlertTriangle, Bot, Building2, Radar, Trophy, type LucideIcon } from "lucide-react";
-import type { EndReason } from "../../../shared/types.js";
-import type { GameView } from "../gameView.js";
+import { AlertTriangle, Bot, Building2, Gauge, Radar, Trophy, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { BOARD_SLOTS, type EndReason } from "../../../shared/types.js";
+import { getMatchProgress, type GameView } from "../gameView.js";
 import { roundLength } from "./GameSidebars.js";
+import { Modal } from "./Modal.js";
 import "./finalRound.css";
 
 const REASONS: Record<EndReason, { icon: LucideIcon; title: string; detail: string }> = {
@@ -19,6 +21,48 @@ export function RoundBadge({ round, final }: { round: number; final: boolean }) 
     {final ? <AlertTriangle size={16} aria-hidden="true" /> : <Radar size={16} aria-hidden="true" />}
     <span>{final ? "Ultimo round" : "Round"}</span><strong>{round}</strong>
   </span>;
+}
+
+function ProgressTrack({ value }: { value: number }) {
+  return <span className="match-progress-track" aria-hidden="true"><span style={{ width: `${value}%` }} /></span>;
+}
+
+export function MatchProgress({ game }: { game: GameView }) {
+  const [open, setOpen] = useState(false);
+  const progress = getMatchProgress(game);
+  const details = [
+    ["prestigeDepleted", `${progress.spentPrestige}/${progress.initialPrestige} VP assegnati`],
+    ["droneShortage", `${game.droneReserve} Droni in riserva · ${progress.refillDrones} per la ricarica attuale`],
+    ["buildingBoardFull", `${progress.occupiedSlots}/${BOARD_SLOTS} slot sulla plancia più piena`],
+  ] as const;
+
+  return <>
+    <button className="match-progress" type="button" aria-haspopup="dialog" data-complete={progress.overall === 100}
+      aria-label={`Avanzamento partita ${progress.overall}%. Mostra il dettaglio`} onClick={() => setOpen(true)}>
+      <Gauge size={15} aria-hidden="true" />
+      <span className="match-progress-label">Avanzamento</span>
+      <strong>{progress.overall}%</strong>
+      <ProgressTrack value={progress.overall} />
+    </button>
+    {open && <Modal title="Avanzamento partita" onClose={() => setOpen(false)}>
+      <div className="modal-body match-progress-body">
+        <p className="phase-instruction">{game.phase === "finished" ? "Partita conclusa."
+          : progress.overall === 100 ? "Almeno una condizione è stata raggiunta. L’ultimo round si gioca fino in fondo."
+            : "La percentuale segue la condizione più vicina a far scattare l’ultimo round."}</p>
+        <ul className="match-progress-list">
+          {details.map(([reason, detail]) => {
+            const { icon: Icon, title } = REASONS[reason];
+            const value = progress.conditions[reason];
+            return <li key={reason} data-complete={value === 100}>
+              <div><Icon size={16} aria-hidden="true" /><strong>{title}</strong><span>{value}%</span></div>
+              <ProgressTrack value={value} />
+              <p>{value === 100 ? REASONS[reason].detail : detail}</p>
+            </li>;
+          })}
+        </ul>
+      </div>
+    </Modal>}
+  </>;
 }
 
 export function FinalRoundNotice({ game }: { game: GameView }) {

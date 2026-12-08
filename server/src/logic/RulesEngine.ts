@@ -1,4 +1,4 @@
-import { BUILDING_IDS, BUILDINGS, activeMineCount, availableBuildingSlots, buildingPrice, customsPrestige, getBuildingStock, getOccupiedBuildingSlots, payoutAmount, payoutBonuses, planBuildingArrangement, researchCredits, validBuildingArrangement, type BuildingEffect, type BuildingId } from "../../../shared/buildings.js";
+import { BUILDING_IDS, BUILDINGS, activeMineCount, availableBuildingSlots, buildingPrice, colonyRefillSize, customsPrestige, getBuildingStock, getOccupiedBuildingSlots, payoutAmount, payoutBonuses, planBuildingArrangement, researchCredits, validBuildingArrangement, type BuildingEffect, type BuildingId } from "../../../shared/buildings.js";
 import {
   BOARD_SLOTS, DELUXE_PRESTIGE_RESERVE, DUEL_SUPPLY, MARKET_CAPACITY, MARKET_VALUES, PLAYER_COUNT_RULES,
   RESOURCE_IDS, RESOURCE_NAMES, ROLE_NAMES, SECTOR_SUPPLY, availableGoods, emptyInventory, isPlayerCount,
@@ -499,10 +499,7 @@ function advancePhasePlayer(game: GamePosition): boolean {
 }
 
 function refillColonyShip(game: GamePosition): void {
-  const vacantJobs = game.players.reduce((total, player) => total + player.buildings.reduce(
-    (vacant, tile) => vacant + BUILDINGS[tile.id].maxDrones - tile.drones, 0,
-  ), 0);
-  const needed = Math.max(game.players.length, vacantJobs);
+  const needed = colonyRefillSize(game.players);
   game.colonyDrones = Math.min(needed, game.droneReserve);
   game.droneReserve -= game.colonyDrones;
   logEvent(game, `La Nave Coloniale imbarca ${game.colonyDrones} Droni dalla riserva.`);

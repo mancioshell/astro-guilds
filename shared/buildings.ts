@@ -183,6 +183,13 @@ export function activeMineCount(player: Pick<PlayerBoard, "sectors">): number {
   return player.sectors.filter((tile) => tile.kind === "mine" && tile.drones > 0).length;
 }
 
+export function colonyRefillSize(players: readonly Pick<PlayerBoard, "buildings">[]): number {
+  const vacancies = players.reduce((total, player) => total + player.buildings.reduce(
+    (vacant, tile) => vacant + BUILDINGS[tile.id].maxDrones - tile.drones, 0,
+  ), 0);
+  return Math.max(players.length, vacancies);
+}
+
 export function getOccupiedBuildingSlots(player: Pick<PlayerBoard, "buildings">): Set<number> {
   const occupied = new Set<number>();
   for (const tile of player.buildings) {
