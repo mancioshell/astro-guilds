@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.env.local
+.env*.local
+.next/
+.astro-data/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/

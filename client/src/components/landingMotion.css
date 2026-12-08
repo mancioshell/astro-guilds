@@ -1,0 +1,44 @@
+.hero-copy { animation: landing-in .62s cubic-bezier(.2,.8,.2,1) both; }
+.landing .lobby-panel { animation: landing-in .62s .09s cubic-bezier(.2,.8,.2,1) both; }
+.hero-visual::before { animation: orbit-stars 7s ease-in-out infinite alternate; }
+.hero-visual .ring-outer { animation: orbit-spin 44s linear infinite; }
+.hero-visual .orbit-core { animation: orbit-hover 5.2s ease-in-out infinite; }
+.hero-visual .orbit-node { animation: orbit-hover 6.8s ease-in-out infinite; }
+.hero-visual .node-left { animation-delay: -2.1s; }
+.hero-visual .node-right { animation-delay: -4.5s; }
+.hero-visual .orbit-star { animation: orbit-stars 3.8s ease-in-out infinite alternate; }
+.hero-visual .star-two { animation-delay: -1.6s; }
+.hero-visual .star-three { animation-delay: -.8s; }
+.deep-field { position: absolute; inset: 0; pointer-events: none; }
+.deep-star { position: absolute; top: var(--star-y); left: var(--star-x); width: 3px; height: 3px; border-radius: 50%; color: var(--star-color, #baf9f4); background: currentColor; box-shadow: 0 0 10px currentColor; animation: deep-twinkle var(--star-time, 5s) var(--star-delay, 0s) ease-in-out infinite; }
+.deep-star:nth-child(1) { --star-x: 28%; --star-y: 13%; --star-delay: -.8s; }
+.deep-star:nth-child(2) { --star-x: 55%; --star-y: 9%; --star-time: 6s; --star-delay: -3.2s; --star-color: #e4d3ff; }
+.deep-star:nth-child(3) { --star-x: 79%; --star-y: 28%; --star-time: 4.1s; --star-delay: -2s; }
+.deep-star:nth-child(4) { --star-x: 16%; --star-y: 47%; --star-delay: -3.8s; --star-color: #d3ecff; }
+.deep-star:nth-child(5) { --star-x: 88%; --star-y: 52%; --star-time: 6.4s; --star-delay: -1s; }
+.deep-star:nth-child(6) { --star-x: 23%; --star-y: 73%; --star-time: 4.4s; --star-delay: -1.7s; }
+.deep-star:nth-child(7) { --star-x: 56%; --star-y: 85%; --star-delay: -3s; --star-color: #ffe3b4; }
+.deep-star:nth-child(8) { --star-x: 71%; --star-y: 77%; --star-time: 6.3s; --star-delay: -4.1s; }
+.orbit-comet { position: absolute; top: 4%; left: -12%; width: 24%; height: 3px; border-radius: 50%; opacity: 0; transform-origin: right center; background: linear-gradient(90deg, transparent, #72dfc035 46%, #b4fcf5 86%, #f5ffff); filter: drop-shadow(0 0 5px #80f3e8); pointer-events: none; animation: comet-transit 24s -14s linear infinite; }
+.orbit-comet::after { content: ""; position: absolute; top: -1px; right: 0; width: 5px; height: 5px; border-radius: 50%; background: #eafffa; box-shadow: 0 0 8px #b4fcf5; }
+
+@keyframes landing-in { from { opacity: 0; translate: 0 11px; } to { opacity: 1; translate: none; } }
+@keyframes orbit-spin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@keyframes orbit-hover { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+@keyframes orbit-stars { from { opacity: .35; } to { opacity: .85; } }
+@keyframes deep-twinkle { 0%, 62%, 100% { opacity: .25; scale: .8; } 39% { opacity: 1; scale: 1.6; } }
+@keyframes comet-transit {
+  0%, 81% { opacity: 0; left: -12%; top: 4%; transform: rotate(28deg); }
+  84% { opacity: 1; left: 16%; top: 18%; }
+  92% { opacity: 1; left: 71%; top: 47%; }
+  96%, 100% { opacity: 0; left: 109%; top: 67%; transform: rotate(28deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-copy, .landing .lobby-panel, .hero-visual::before,
+  .hero-visual :is(.ring-outer, .orbit-core, .orbit-node, .orbit-star, .deep-star, .orbit-comet) { animation: none; }
+  .deep-star { opacity: .55; }
+}

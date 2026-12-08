@@ -1,0 +1,286 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { GameView } from "../client/src/gameView.js";
+import type { BuildingId } from "../shared/buildings.js";
+import { resolveFirstOfficer } from "../shared/protocol.js";
+import type { RoomReply, TurnOptions } from "../shared/protocol.js";
+import type { GameMove } from "../shared/types.js";
+import { HostedGameError, HostedRooms } from "../server/src/hosted/HostedRooms.js";
+import { SqliteRoomStore } from "../server/src/hosted/RoomStore.js";
+import type { GamePosition } from "../server/src/logic/RulesEngine.js";
+
+async function frame(rooms: HostedRooms, input: object) {
+  const result = await rooms.dispatch(input);
+  assert("state" in result);
+  return { ...result, state: result.state as GameView };
+}
+
+function message(rooms: HostedRooms, token: string, name: string, payload?: unknown) {
+  return frame(rooms, { action: "message", token, message: name, payload });
+}
+
+function move(rooms: HostedRooms, token: string, revision: number, move: GameMove) {
+  return message(rooms, token, "move", { revision, move });
+}
+
+test("due istanze condividono la partita, rifiutano mosse duplicate e riprendono da SQLite", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "astro-rooms-"));
+  const database = join(directory, "rooms.sqlite");
+  const stores = new Set<SqliteRoomStore>();
+  const open = () => {
+    const store = new SqliteRoomStore(database);
+    stores.add(store);
+    return store;
+  };
+  const close = (store: SqliteRoomStore) => {
+    store.close();
+    stores.delete(store);
+  };
+  t.after(() => {
+    for (const store of stores) close(store);
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const one = open();
+  const two = open();
+  const first = new HostedRooms(one);
+  const second = new HostedRooms(two);
+  const host = await frame(first, { action: "create", name: "Ada", capacity: 2 });
+  const guest = await frame(second, { action: "join", name: "Lin", roomId: host.roomId });
+  assert(host.token && guest.token);
+  assert.equal(guest.state.players.length, 2);
+  assert.deepEqual((await message(second, guest.token, "start", { firstOfficerId: guest.playerId })).reply, { ok: false, error: "hostOnly" });
+  assert.deepEqual((await message(first, host.token, "start", { firstOfficerId: "posto-inesistente" })).reply, { ok: false, error: "invalidFirstOfficer" });
+  assert.deepEqual((await message(second, guest.token, "voteOpening", "posto-inesistente")).reply, { ok: false, error: "invalidFirstOfficer" });
+  assert.deepEqual((await message(second, guest.token, "voteOpening", guest.playerId)).reply, { ok: true });
+  assert.equal((await frame(first, { action: "sync", token: host.token })).state.players[1]?.openingVote, guest.playerId);
+
+  const start = { firstOfficerId: host.playerId };
+  const starters = await Promise.all([message(first, host.token, "start", start), message(second, host.token, "start", start)]);
+  assert.equal(starters.filter(({ reply }) => (reply as RoomReply).ok).length, 1);
+  const begun = await frame(second, { action: "sync", token: guest.token });
+  assert.equal(begun.state.phase, "roleSelection");
+  assert.equal(begun.state.firstOfficerId, guest.playerId);
+  assert.equal(begun.state.activePlayerId, guest.playerId);
+  assert.equal(begun.state.ships.length, 2);
+  assert.deepEqual(begun.state.players.map(({ prestige }) => prestige), [-1, -1]);
+  assert.deepEqual((await message(first, host.token, "score", { playerId: guest.playerId })).reply, { prestige: 0 });
+  assert.equal("sectorDeck" in begun.state, false);
+  const pilot = begun.state.activePlayerId === host.playerId ? host : guest;
+  assert(pilot.token);
+  const revision = begun.state.revision;
+  const choice = { kind: "chooseRole", role: "engineer" } as const;
+  const choices = await Promise.all([move(first, pilot.token, revision, choice), move(second, pilot.token, revision, choice)]);
+  assert.equal(choices.filter(({ reply }) => (reply as RoomReply).ok).length, 1);
+  assert(choices.some(({ reply }) => (reply as { error?: string }).error === "staleRevision"));
+  const after = await frame(second, { action: "sync", token: guest.token });
+  assert.equal(after.state.pendingRole, "engineer");
+  assert.deepEqual((await move(first, pilot.token, after.state.revision, { kind: "cancelRole" })).reply, { ok: true });
+  await message(second, guest.token, "chat", "Pronti a partire");
+  assert.deepEqual((await message(first, host.token, "suspend")).reply, { ok: true });
+
+  const snapshot = await one.read(host.roomId);
+  assert(snapshot);
+  const legacy = JSON.parse(snapshot) as { game: { revision: number; buildingStock: Partial<Record<BuildingId, number>> } };
+  const newBuildings = ["tradeNode", "geologicalStation", "scoutingOutpost"] as const;
+  for (const id of newBuildings) delete legacy.game.buildingStock[id];
+  assert(await one.compareAndSet(host.roomId, snapshot, JSON.stringify(legacy)));
+
+  close(one);
+  close(two);
+  const restarted = new HostedRooms(open());
+  const listed = await restarted.dispatch({ action: "list", seats: [
+    { roomId: "old-room1", playerId: "previous", token: "old-room1:legacy" },
+    { roomId: host.roomId, playerId: host.playerId, token: host.token },
+  ] });
+  assert("games" in listed);
+  assert.equal(listed.games.length, 1);
+  assert.equal(listed.games[0]?.connection, "suspended");
+  const resumed = await frame(restarted, { action: "resume", token: host.token });
+  assert.equal(resumed.playerId, host.playerId);
+  assert.notEqual(resumed.token, host.token);
+  assert.equal(resumed.state.chat[0]?.message, "Pronti a partire");
+  assert.equal(resumed.state.pendingRole, "");
+  assert.equal(resumed.state.revision, legacy.game.revision + 1);
+  for (const id of newBuildings) assert.equal(resumed.state.buildingStock[id], 1);
+  assert.equal((await frame(restarted, { action: "sync", token: guest.token })).state.revision, resumed.state.revision);
+  await assert.rejects(restarted.dispatch({ action: "sync", token: host.token }),
+    (error) => error instanceof HostedGameError && error.status === 401);
+});
+
+test("due client assegnano e confermano i Droni in concorrenza", async (t) => {
+  const db = new SqliteRoomStore(":memory:");
+  t.after(() => db.close());
+  const first = new HostedRooms(db);
+  const second = new HostedRooms(db);
+  const host = await frame(first, { action: "create", name: "Ada", capacity: 2 });
+  const guest = await frame(second, { action: "join", name: "Lin", roomId: host.roomId });
+  assert(host.token && guest.token);
+  const hostToken = host.token;
+  const guestToken = guest.token;
+  const started = await message(first, hostToken, "start", { firstOfficerId: host.playerId });
+  const chosen = await move(first, hostToken, started.state.revision, { kind: "chooseRole", role: "recruiter" });
+  const confirmed = await move(first, hostToken, chosen.state.revision, { kind: "confirmRole" });
+  const distributed = await move(first, hostToken, confirmed.state.revision, { kind: "recruitPrivilege", take: false });
+  assert.deepEqual(distributed.reply, { ok: true });
+
+  const clients = [[first, hostToken], [second, guestToken]] as const;
+  const sendTogether = async (choice: GameMove) => {
+    const options = await Promise.all(clients.map(async ([rooms, token]) => (await message(rooms, token, "options")).reply as TurnOptions));
+    const replies = await Promise.all(clients.map(([rooms, token], index) => move(rooms, token, options[index]!.revision, choice)));
+    assert.deepEqual(replies.map(({ reply }) => reply), [{ ok: true }, { ok: true }]);
+  };
+  await sendTogether({ kind: "transferDrone", from: "parking", to: "sector:0" });
+  const assigned = await frame(first, { action: "sync", token: hostToken });
+  assert.deepEqual(assigned.state.players.map(({ sectors }) => sectors[0]?.drones), [1, 1]);
+  await sendTogether({ kind: "finishRecruitment" });
+  const completed = await frame(first, { action: "sync", token: hostToken });
+  assert.equal(completed.state.phase, "roleSelection");
+  assert.equal(completed.state.colonyDrones, 2);
+  assert(completed.state.players.every(({ recruitmentRevision }) => recruitmentRevision === 0));
+});
+
+test("due client confermano il Magazzino in concorrenza e scaricano solo i Cargo pieni", async (t) => {
+  const db = new SqliteRoomStore(":memory:");
+  t.after(() => db.close());
+  const first = new HostedRooms(db);
+  const second = new HostedRooms(db);
+  const host = await frame(first, { action: "create", name: "Ada", capacity: 2 });
+  const guest = await frame(second, { action: "join", name: "Lin", roomId: host.roomId });
+  assert(host.token && guest.token);
+  const hostToken = host.token;
+  const guestToken = guest.token;
+  const started = await message(first, hostToken, "start");
+  const raw = await db.read(started.roomId);
+  assert(raw);
+  const snapshot = JSON.parse(raw) as { game: GamePosition };
+  snapshot.game.players[0]!.goods.energy = 4;
+  snapshot.game.players[1]!.goods.crystals = 3;
+  Object.assign(snapshot.game.ships[1]!, { resource: "silicon", loaded: 2 });
+  assert(await db.compareAndSet(started.roomId, raw, JSON.stringify(snapshot)));
+
+  const chosen = await move(first, hostToken, started.state.revision, { kind: "chooseRole", role: "commander" });
+  const confirmed = await move(first, hostToken, chosen.state.revision, { kind: "confirmRole" });
+  const shipping = await move(first, hostToken, confirmed.state.revision, { kind: "loadCargo", resource: "energy", shipId: 0 });
+  assert.equal(shipping.state.phase, "warehouse");
+  const [hostOptions, guestOptions] = await Promise.all([
+    message(first, hostToken, "options"), message(second, guestToken, "options"),
+  ]).then((frames) => frames.map(({ reply }) => reply as TurnOptions));
+  assert.equal(hostOptions!.revision, guestOptions!.revision);
+  const confirmations = await Promise.all([
+    move(second, guestToken, guestOptions!.revision, { kind: "store", keepTypes: [], keepOne: "crystals" }),
+    move(first, hostToken, hostOptions!.revision, { kind: "store", keepTypes: [], keepOne: null }),
+  ]);
+  assert.deepEqual(confirmations.map(({ reply }) => reply), [{ ok: true }, { ok: true }]);
+  const waiting = confirmations.find(({ state }) => state.phase === "warehouse");
+  assert.deepEqual(waiting?.state.ships.map(({ loaded }) => loaded), [4, 2]);
+  const finished = await frame(first, { action: "sync", token: hostToken });
+  assert.equal(finished.state.phase, "roleSelection");
+  assert.deepEqual(finished.state.ships.map(({ loaded }) => loaded), [0, 2]);
+  assert.equal(finished.state.players[1]!.goods.crystals, 1);
+});
+
+test("il metodo per il Primo Ufficiale è condiviso e il sorteggio include tutti i posti", async (t) => {
+  const db = new SqliteRoomStore(":memory:");
+  t.after(() => db.close());
+  const rooms = new HostedRooms(db);
+  const host = await frame(rooms, { action: "create", name: "Ada", capacity: 2 });
+  const guest = await frame(rooms, { action: "join", name: "Lin", roomId: host.roomId });
+  assert(host.token && guest.token);
+  assert.deepEqual((await message(rooms, guest.token, "setOpening", { method: "random" })).reply, { ok: false, error: "hostOnly" });
+  assert.deepEqual((await message(rooms, host.token, "setOpening", { method: "random" })).reply, { ok: true });
+  assert.equal((await frame(rooms, { action: "sync", token: guest.token })).state.openingMethod, "random");
+  assert.equal(resolveFirstOfficer(guest.state.players, undefined, [], { method: "random" }, (size) => size - 1), guest.playerId);
+  const chosen = await message(rooms, host.token, "setOpening", { method: "manual", firstOfficerId: guest.playerId });
+  assert.deepEqual(chosen.reply, { ok: true });
+  assert.equal((await frame(rooms, { action: "sync", token: guest.token })).state.openingNominee, guest.playerId);
+  const started = await message(rooms, host.token, "start");
+  assert.equal(started.state.firstOfficerId, guest.playerId);
+});
+
+test("una gilda può richiedere l’ordine prima che il Reclutatore distribuisca i Droni", async (t) => {
+  const db = new SqliteRoomStore(":memory:");
+  t.after(() => db.close());
+  const rooms = new HostedRooms(db);
+  const host = await frame(rooms, { action: "create", name: "Ada", capacity: 2 });
+  const guest = await frame(rooms, { action: "join", name: "Lin", roomId: host.roomId });
+  assert(host.token && guest.token);
+  const started = await message(rooms, host.token, "start");
+  const chosen = await move(rooms, host.token, started.state.revision, { kind: "chooseRole", role: "recruiter" });
+  const confirmed = await move(rooms, host.token, chosen.state.revision, { kind: "confirmRole" });
+  assert(confirmed.state.recruitmentChoosingOrder);
+  const request = { round: confirmed.state.round, rolePicks: confirmed.state.rolePicks };
+  const ordered = await message(rooms, guest.token, "requestRecruitmentOrder", request);
+  assert.deepEqual(ordered.reply, { ok: true });
+  assert.equal(ordered.state.recruitmentOrderRequested, true);
+  const unchanged = await message(rooms, guest.token, "requestRecruitmentOrder", request);
+  assert.equal(unchanged.state.revision, ordered.state.revision);
+  assert.deepEqual((await move(rooms, host.token, confirmed.state.revision, { kind: "recruitPrivilege", take: false })).reply,
+    { ok: false, error: "staleRevision" });
+  const distributed = await move(rooms, host.token, ordered.state.revision, { kind: "recruitPrivilege", take: false, sequential: true });
+  assert.deepEqual(distributed.reply, { ok: true });
+  assert.equal(distributed.state.recruitmentChoosingOrder, false);
+  assert.deepEqual((await message(rooms, guest.token, "options")).reply, { revision: distributed.state.revision, moves: [] });
+  assert.deepEqual((await message(rooms, guest.token, "requestRecruitmentOrder", request)).reply, { ok: false, error: "illegalMove" });
+});
+
+test("l’assegnazione può passare in ordine dopo una conferma senza spostare i Droni", async (t) => {
+  const db = new SqliteRoomStore(":memory:");
+  t.after(() => db.close());
+  const rooms = new HostedRooms(db);
+  const host = await frame(rooms, { action: "create", name: "Ada", capacity: 2 });
+  const guest = await frame(rooms, { action: "join", name: "Lin", roomId: host.roomId });
+  assert(host.token && guest.token);
+  const started = await message(rooms, host.token, "start");
+  const chosen = await move(rooms, host.token, started.state.revision, { kind: "chooseRole", role: "recruiter" });
+  const confirmed = await move(rooms, host.token, chosen.state.revision, { kind: "confirmRole" });
+  const distributed = await move(rooms, host.token, confirmed.state.revision, { kind: "recruitPrivilege", take: false });
+  const transfer = { kind: "transferDrone", from: "parking", to: "sector:0" } as const;
+  const finish = { kind: "finishRecruitment" } as const;
+  const assigned = await move(rooms, guest.token, distributed.state.revision, transfer);
+  const done = await move(rooms, guest.token, assigned.state.revision, finish);
+  assert.equal(done.state.players[1]?.recruitmentRevision, 0);
+
+  const ordered = await message(rooms, guest.token, "requestRecruitmentOrder", {
+    round: done.state.round, rolePicks: done.state.rolePicks,
+  });
+  assert.deepEqual(ordered.reply, { ok: true });
+  assert.equal(ordered.state.activePlayerId, host.playerId);
+  assert(ordered.state.players.every(({ recruitmentRevision }) => recruitmentRevision === 0));
+  assert.equal(ordered.state.players[1]?.sectors[0]?.drones, 1);
+  assert.deepEqual((await move(rooms, host.token, distributed.state.revision, transfer)).reply, { ok: false, error: "staleRevision" });
+  const moved = await move(rooms, host.token, ordered.state.revision, transfer);
+  const next = await move(rooms, host.token, moved.state.revision, finish);
+  const completed = await move(rooms, guest.token, next.state.revision, finish);
+  assert.equal(completed.state.phase, "roleSelection");
+  assert.equal(completed.state.colonyDrones, 2);
+  assert.equal(completed.state.recruitmentOrderRequested, false);
+});
+
+test("i bot avanzano sui successivi aggiornamenti, conservando il turno lato server", async (t) => {
+  const db = new SqliteRoomStore(":memory:");
+  t.after(() => db.close());
+  let now = 10_000;
+  const rooms = new HostedRooms(db, () => now, 10);
+  const host = await frame(rooms, { action: "create", name: "Ada", capacity: 3 });
+  assert(host.token);
+  const started = await message(rooms, host.token, "start");
+  assert.deepEqual(started.state.players.filter(({ isBot }) => isBot).map(({ name }) => name), ["Vela", "Orione"]);
+  let current = started;
+  if (current.state.activePlayerId === host.playerId) {
+    const options = (await message(rooms, host.token, "options")).reply as TurnOptions;
+    const choice = options.moves.find((option) => option.kind === "chooseRole" && option.role === "explorer");
+    assert(choice);
+    current = await move(rooms, host.token, options.revision, choice);
+    current = await move(rooms, host.token, current.state.revision, { kind: "confirmRole" });
+    current = await move(rooms, host.token, current.state.revision, { kind: "pass" });
+  }
+  assert.notEqual(current.state.activePlayerId, host.playerId);
+  now += 11;
+  const advanced = await frame(rooms, { action: "sync", token: host.token });
+  assert.equal(advanced.state.revision, current.state.revision + 1);
+  const early = await frame(rooms, { action: "sync", token: host.token });
+  assert.equal(early.state.revision, advanced.state.revision);
+});

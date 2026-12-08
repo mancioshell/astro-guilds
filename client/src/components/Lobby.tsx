@@ -1,0 +1,220 @@
+import { ArrowRight, Bot, Check, ChevronRight, CircleHelp, Compass, Copy, Crown, Hexagon, History, Link, Orbit, Rocket, Satellite, Users, Zap } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { NAME_MAX_LENGTH, fillPlayerSeats, selectedFirstOfficer, type ActiveGameStatus, type OpeningMethod, type OpeningSettings } from "../../../shared/protocol.js";
+import type { PlayerCount } from "../../../shared/types.js";
+import { PHASE_NAMES, type GameView } from "../gameView.js";
+import type { ActiveGamesState, ConnectionStatus } from "../useGameRoom.js";
+import { Brand, ProgressButton } from "./GameIcons.js";
+import "./landingMotion.css";
+
+export function ShareCode({ code, invite = false }: { code: string; invite?: boolean }) {
+  const [status, setStatus] = useState("");
+  const [fallback, setFallback] = useState("");
+  const copy = async () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("room", code);
+    const text = invite ? url.toString() : code;
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus(invite ? "Link copiato" : "Codice copiato");
+      setFallback("");
+    } catch {
+      setFallback(text);
+      setStatus("Seleziona e copia");
+    }
+  };
+  return <div className="share-control">
+    <button className={invite ? "button secondary full" : "button subtle share-code"} onClick={() => void copy()} type="button" title={invite ? "Copia link di invito" : "Copia codice stanza"}>
+      {status.includes("copiat") ? <Check size={16} aria-hidden="true" /> : invite ? <Link size={16} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+      {invite ? "Copia invito" : <span className="font-mono">{code}</span>}
+    </button>
+    {status && <span className={`share-feedback ${fallback ? "copy-fallback" : ""}`} role="status">{status}
+      {fallback && <input readOnly aria-label={invite ? "Link di invito" : "Codice da copiare"} value={fallback} onFocus={(event) => event.currentTarget.select()} />}
+    </span>}
+  </div>;
+}
+
+interface LobbyProps {
+  invite: string;
+  status: ConnectionStatus;
+  error: string;
+  roomCode?: string;
+  view: GameView | null;
+  selfId: string;
+  starting: boolean;
+  voting: boolean;
+  onCreate: (name: string, capacity: PlayerCount) => void;
+  onJoin: (name: string, code: string) => void;
+  onStart: () => void;
+  onVote: (id: string) => void;
+  onOpening: (settings: OpeningSettings) => void;
+  onLeave: () => void;
+  onRules: () => void;
+  activeGames: ActiveGamesState;
+  onResume: (match: ActiveGameStatus) => void;
+}
+
+const OPENING_METHODS = { vote: "Votazione", random: "Sorteggio", manual: "Scelta concordata" } as const;
+
+export function Lobby({ invite, status, error, roomCode, view, selfId, starting, voting,
+  onCreate, onJoin, onStart, onVote, onOpening, onLeave, onRules, activeGames, onResume }: LobbyProps) {
+  const [mode, setMode] = useState<"create" | "join">(invite ? "join" : "create");
+  const [capacity, setCapacity] = useState<PlayerCount>(3);
+  const [name, setName] = useState("");
+  const [code, setCode] = useState(invite);
+  const busy = status === "connecting" || status === "reconnecting" || Boolean(roomCode && !view);
+  const host = view?.hostId === selfId;
+  const slots = view ? Array.from({ length: view.capacity }, (_, index) => view.players[index]) : [];
+  const starters = view?.phase === "lobby" ? fillPlayerSeats(view.players, view.capacity) : [];
+  const votes = view?.players.map(({ openingVote }) => openingVote) ?? [];
+  const ownVote = view?.players.find(({ id }) => id === selfId)?.openingVote;
+  const selectedVote = starters.find(({ id }) => id === ownVote)?.id ?? "";
+  const leader = starters.find(({ id }) => id === selectedFirstOfficer(starters, undefined, votes));
+  const method = view?.openingMethod ?? "vote";
+  const nominee = starters.find(({ id }) => id === view?.openingNominee);
+  const tally = starters.map(({ id, name }) => ({ name, count: votes.filter((vote) => vote === id).length }))
+    .filter(({ count }) => count > 0).map(({ name, count }) => `${name} ${count}`).join(" · ");
+  const savedMatches = <HomeGames list={activeGames} busy={busy} onResume={onResume} />;
+
+  function chooseMethod(method: OpeningMethod) {
+    if (method === "manual") {
+      if (leader) onOpening({ method, firstOfficerId: leader.id });
+    } else onOpening({ method });
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!name.trim() || busy) return;
+    if (mode === "create") onCreate(name.trim(), capacity);
+    else if (code.trim()) onJoin(name.trim(), code.trim());
+  }
+
+  return <div className="landing">
+    <header className="topbar landing-bar"><div className="topbar-inner"><Brand />
+      <button type="button" className="button subtle" onClick={onRules}><CircleHelp size={17} aria-hidden="true" /> Regole</button>
+    </div></header>
+    <main className="landing-main">
+      <section className="hero" aria-labelledby="hero-title">
+        <div className="hero-visual" aria-hidden="true">
+          <div className="orbit-ring ring-outer" /><div className="orbit-ring ring-mid" /><div className="orbit-ring ring-inner" />
+          <div className="orbit-crosshair" /><span className="orbit-node node-top"><Zap size={19} /></span>
+          <span className="orbit-node node-left"><Hexagon size={20} /></span><span className="orbit-node node-right"><Satellite size={19} /></span>
+          <span className="orbit-core"><Orbit size={78} strokeWidth={0.85} /></span>
+          <i className="orbit-star star-one" /><i className="orbit-star star-two" /><i className="orbit-star star-three" />
+          <span className="deep-field">
+            <i className="deep-star" /><i className="deep-star" /><i className="deep-star" />
+            <i className="deep-star" /><i className="deep-star" /><i className="deep-star" />
+            <i className="deep-star" /><i className="deep-star" />
+          </span>
+          <span className="orbit-comet" />
+        </div>
+        <div className="hero-copy">
+          <p className="eyebrow hero-label"><span className="status-dot" /> Strategia galattica a turni</p>
+          <h1 id="hero-title">Astro<br /><span>Guilds</span></h1>
+          <p>Guida una gilda tra le stelle. Esplora nuovi settori, costruisci la tua rete produttiva e conquista Prestigio sulle rotte cargo.</p>
+          <div className="hero-meta"><span><Users size={16} aria-hidden="true" /> 2–5 giocatori</span><span><Bot size={16} aria-hidden="true" /> Gioca con amici o bot</span></div>
+        </div>
+      </section>
+
+      <section className="panel lobby-panel" aria-labelledby="lobby-title">
+        <span className="section-icon"><Compass size={23} aria-hidden="true" /></span>
+        {roomCode && view?.phase === "lobby" ? <>
+          <div className="lobby-heading"><h2 id="lobby-title">Sala d’attesa</h2><p>Invita i tuoi amici con il codice stanza.</p></div>
+          <label className="field-label" htmlFor="invite-code">Codice stanza</label>
+          <input id="invite-code" className="lobby-code" value={roomCode} readOnly onFocus={(event) => event.currentTarget.select()} />
+          <ShareCode code={roomCode} invite />
+          <div className="lobby-roster" aria-label="Posti disponibili">
+            {slots.map((player, index) => <div className="lobby-seat" key={player?.id ?? index}>
+              <span className="seat-token"><Users size={15} aria-hidden="true" /></span>
+              <span><strong>{player?.name ?? "Posto libero"}</strong><small>{player ? (player.connected ? player.id === selfId ? "Tu" : "Connesso" : "In riconnessione") : "Assegnato a un bot all’avvio"}</small></span>
+              {player && player.id === view.hostId && <Crown size={16} className="text-gold" aria-label="Organizzatore" />}
+            </div>)}
+          </div>
+          {error && <p className="error-note" role="alert">{error}</p>}
+          {host ? <div>
+            <label className="field-label" htmlFor="opening-method">Come scegliere il Primo Ufficiale</label>
+            <select id="opening-method" value={method} disabled={starting || busy || voting}
+              onChange={(event) => chooseMethod(event.currentTarget.value as OpeningMethod)}>
+              {Object.entries(OPENING_METHODS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </div> : <p className="inline-tip" role="status">Metodo per il Primo Ufficiale · {OPENING_METHODS[method]}</p>}
+          {method === "vote" && <div>
+            <label className="field-label" htmlFor="first-officer">Primo Ufficiale</label>
+            <select id="first-officer" value={selectedVote} disabled={starting || busy || voting}
+              onChange={(event) => onVote(event.currentTarget.value)}>
+              <option value="">Nessuna preferenza</option>
+              {starters.map(({ id, name, isBot }) => <option key={id} value={id}>{name}{isBot ? " (bot)" : ""}</option>)}
+            </select>
+            <p className="inline-tip" role="status">{tally
+              ? `Voti · ${tally}. In testa ${leader?.name}.`
+              : `In assenza di voti inizia ${leader?.name ?? "il primo posto"}.`}</p>
+            <small>A parità di voti vale l’ordine dei posti in sala.</small>
+          </div>}
+          {method === "random" && <p className="inline-tip">Il Primo Ufficiale sarà sorteggiato all’avvio.</p>}
+          {method === "manual" && (host ? <div>
+            <label className="field-label" htmlFor="first-officer">Primo Ufficiale</label>
+            <select id="first-officer" value={nominee?.id ?? ""} disabled={starting || busy || voting}
+              onChange={(event) => onOpening({ method, firstOfficerId: event.currentTarget.value })}>
+              <option value="" disabled>Scegli un pilota</option>
+              {starters.map(({ id, name, isBot }) => <option key={id} value={id}>{name}{isBot ? " (bot)" : ""}</option>)}
+            </select>
+          </div> : <p className="inline-tip" role="status">
+            {nominee ? `Primo Ufficiale · ${nominee.name}` : "In attesa della scelta del Primo Ufficiale."}
+          </p>)}
+          {host
+            ? <button type="button" className="button primary full" disabled={starting || busy || voting || (method === "manual" && !nominee)} onClick={onStart}>
+            {starting ? <ProgressButton label="Avvio" /> : <><Rocket size={18} aria-hidden="true" /> Inizia partita <ArrowRight size={18} aria-hidden="true" /></>}
+            </button>
+            : <p className="inline-tip" role="status">In attesa che l’organizzatore avvii la partita.</p>}
+          <button type="button" className="button subtle full" onClick={onLeave}>Lascia la stanza</button>
+        </> : <>
+          <div className="lobby-heading"><h2 id="lobby-title">Prepara la partita</h2><p>Crea una stanza o entra con un codice.</p></div>
+          {activeGames.games.length > 0 && savedMatches}
+          <div className="switcher" aria-label="Modalità di accesso">
+            <button type="button" aria-pressed={mode === "create"} disabled={busy} onClick={() => setMode("create")}>Crea stanza</button>
+            <button type="button" aria-pressed={mode === "join"} disabled={busy} onClick={() => setMode("join")}>Entra con codice</button>
+          </div>
+          <form className="lobby-form" onSubmit={submit}>
+            <div><label className="field-label" htmlFor="pilot-name">Nome del pilota</label>
+              <input autoComplete="nickname" id="pilot-name" value={name} onChange={(event) => setName(event.currentTarget.value)} placeholder="Es. Ada" required maxLength={NAME_MAX_LENGTH} disabled={busy} /></div>
+            {mode === "create" ? <fieldset className="seat-count"><legend>Posti totali</legend>
+              <div>{([2, 3, 4, 5] as const).map((count) => <button key={count} type="button" aria-pressed={capacity === count} onClick={() => setCapacity(count)} disabled={busy}>{count}</button>)}</div>
+              <small>I posti liberi verranno occupati da bot all’avvio.</small>
+            </fieldset> : <div><label className="field-label" htmlFor="room-code">Codice stanza</label>
+              <input autoComplete="off" autoCapitalize="none" spellCheck={false} id="room-code" value={code} onChange={(event) => setCode(event.currentTarget.value)} placeholder="Incolla il codice" required maxLength={80} disabled={busy} /></div>}
+            {error && <p className="error-note" role="alert">{error}</p>}
+            <button className="button primary full" disabled={busy} type="submit">
+              {busy ? <ProgressButton label={status === "reconnecting" ? "Riconnessione" : "Connessione"} /> : <>
+                {mode === "create" ? "Crea stanza" : "Entra nella stanza"}<ChevronRight size={18} aria-hidden="true" />
+              </>}
+            </button>
+          </form>
+          {activeGames.games.length === 0 && savedMatches}
+        </>}
+      </section>
+    </main>
+  </div>;
+}
+
+function HomeGames({ list, busy, onResume }: { list: ActiveGamesState; busy: boolean; onResume: (match: ActiveGameStatus) => void }) {
+  return <section className="home-games" aria-labelledby="home-games-heading">
+    <h3 id="home-games-heading"><History size={17} aria-hidden="true" /> Partite in corso</h3>
+    {list.status === "unavailable" && <p>Il server non risponde. Sto cercando di recuperare le partite.</p>}
+    {list.status === "loading" && list.games.length === 0 && <p>Verifica delle partite in corso.</p>}
+    {list.status === "ready" && list.games.length === 0 && <p>Quando sospendi una partita, la trovi qui.</p>}
+    <ul className="home-game-list">
+      {list.games.map((game) => {
+        const open = game.connection === "connected";
+        return <li key={`${game.roomId}/${game.playerId}`} className="home-game">
+          <div className="home-game-info">
+            <div><strong>{game.name}</strong> <span className="font-mono">{game.roomId}</span></div>
+            <p>{game.endReasons.length ? "Ultimo round" : `Round ${game.round}`} · {PHASE_NAMES[game.phase]}</p>
+            <p>{open ? "Aperta in un’altra scheda" : game.yourTurn ? "Tocca a te" : "Turno di un’altra gilda"}</p>
+          </div>
+          <button type="button" className="button secondary" aria-label={`Riprendi la partita ${game.roomId} di ${game.name}`}
+            disabled={busy || open || list.status === "unavailable"} onClick={() => onResume(game)}>Riprendi</button>
+        </li>;
+      })}
+    </ul>
+  </section>;
+}

@@ -1,0 +1,39 @@
+{
+  "name": "astro-guilds",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "next dev --webpack",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc --noEmit",
+    "build": "next build --webpack",
+    "start": "next start",
+    "build:colyseus": "tsc -p tsconfig.server.json",
+    "start:colyseus": "node dist/node/server/src/index.js",
+    "dev:colyseus": "tsx watch server/src/index.ts",
+    "test": "tsx --test tests/rules.test.ts tests/room.test.ts tests/hosted-room.test.ts"
+  },
+  "dependencies": {
+    "@colyseus/schema": "5.0.52",
+    "@colyseus/sdk": "^0.18.0",
+    "@colyseus/ws-transport": "^0.18.0",
+    "colyseus": "0.18.12",
+    "lucide-react": "^1.88.0",
+    "next": "16.5.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "~5.9.3"
+  }
+}

@@ -1,0 +1,9 @@
+.cargo-overview .cargo-list { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+.cargo-overview .cargo-card, .cargo-action .cargo-card { grid-template-columns: 31px minmax(0, 1fr) auto; gap: 7px; padding: 8px; }
+.cargo-card .cargo-icon { width: 31px; height: 31px; }
+.cargo-card .cargo-details strong { font-size: .79rem; }
+.cargo-card .cargo-status { color: #e3eef8; font-size: .72rem; }
+.cargo-card .cargo-meter { display: grid; grid-column: 1 / -1; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; width: 100%; }
+.cargo-card .cargo-meter .cargo-berth { height: 14px; width: auto; min-width: 0; border: 1px solid #53677d; border-radius: 3px; background: #192739; }
+.cargo-card .cargo-meter .cargo-berth[data-filled="true"] { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 57%, #192739); }
+.cargo-card .cargo-meter .cargo-berth[data-incoming="true"] { border-style: dashed; border-color: var(--tone); background: color-mix(in srgb, var(--tone) 20%, #192739); }

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="250" viewBox="0 0 960 250" role="img" aria-labelledby="title description">
+  <title id="title">Astro Guilds</title>
+  <desc id="description">A mint-green planet and orbit beside the Astro Guilds wordmark on a dark blue background.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#142840"/>
+      <stop offset="1" stop-color="#080f1c"/>
+    </linearGradient>
+    <radialGradient id="planet" cx=".35" cy=".28" r=".75">
+      <stop stop-color="#d4fff2"/>
+      <stop offset=".45" stop-color="#68e8c1"/>
+      <stop offset="1" stop-color="#238e7d"/>
+    </radialGradient>
+  </defs>
+  <rect x="3" y="3" width="954" height="244" rx="38" fill="url(#background)" stroke="#38566d" stroke-width="2"/>
+  <circle cx="130" cy="125" r="87" fill="#0c1a2a" stroke="#29445c" stroke-width="2"/>
+  <circle cx="130" cy="125" r="68" fill="none" stroke="#355675" stroke-width="1.5" stroke-dasharray="3 9"/>
+  <ellipse cx="130" cy="125" rx="69" ry="31" transform="rotate(42 130 125)" fill="none" stroke="#437aa0" stroke-width="3"/>
+  <ellipse cx="130" cy="125" rx="75" ry="34" transform="rotate(-32 130 125)" fill="none" stroke="#75f0ce" stroke-width="4"/>
+  <circle cx="130" cy="125" r="22" fill="url(#planet)" stroke="#a9fae2" stroke-width="2"/>
+  <path d="M66 155c18 14 64 6 105-18 17-10 29-20 35-30" fill="none" stroke="#75f0ce" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="187" cy="86" r="8" fill="#b9fff0" stroke="#0c1a2a" stroke-width="3"/>
+  <path d="M91 77v12m-6-6h12" stroke="#d1fbef" stroke-width="2" stroke-linecap="round"/>
+  <path d="M178 166v10m-5-5h10" stroke="#85bbda" stroke-width="2" stroke-linecap="round"/>
+  <text x="250" y="155" fill="#f1f7ff" font-family="Segoe UI, Arial, sans-serif" font-size="82" font-weight="800" letter-spacing="2"><tspan>ASTRO</tspan><tspan dx="16" fill="#75f0ce">GUILDS</tspan></text>
+</svg>
