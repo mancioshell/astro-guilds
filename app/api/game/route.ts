@@ -1,5 +1,4 @@
-import { HostedGameError, HostedRooms } from "../../../server/src/hosted/HostedRooms.js";
-import { getRoomStore } from "../../../server/src/hosted/RoomStore.js";
+import { HostedGameError, getHostedRooms } from "../../../server/src/hosted/HostedRooms.js";
 
 export const runtime = "nodejs";
 
@@ -10,9 +9,7 @@ export async function POST(request: Request): Promise<Response> {
     const buffer = await request.arrayBuffer();
     if (buffer.byteLength > 32_768) return Response.json({ error: "Richiesta troppo grande." }, { status: 413, headers });
     const input: unknown = JSON.parse(new TextDecoder().decode(buffer));
-    const delay = Number(process.env.ASTRO_BOT_DELAY_MS ?? "650");
-    const rooms = new HostedRooms(getRoomStore(), Date.now, Number.isInteger(delay) && delay >= 5 && delay <= 6000 ? delay : 650);
-    return Response.json(await rooms.dispatch(input), { headers });
+    return Response.json(await getHostedRooms().dispatch(input), { headers });
   } catch (error) {
     if (error instanceof SyntaxError) return Response.json({ error: "Richiesta non valida." }, { status: 400, headers });
     if (error instanceof HostedGameError) return Response.json({ error: error.message }, { status: error.status, headers });

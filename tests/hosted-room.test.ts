@@ -59,6 +59,25 @@ test("Balanced Game si conserva tra la creazione, l’avvio e la ripresa della s
   assert.deepEqual(resumed.state.players.map(({ credits }) => credits), [4, 4, 4, 3, 3]);
 });
 
+test("un posto in partita sopravvive a una lunga disconnessione mentre un’altra gilda è online", async (t) => {
+  const store = new SqliteRoomStore(":memory:");
+  t.after(() => store.close());
+  let now = 1_000;
+  const first = new HostedRooms(store, () => now);
+  const second = new HostedRooms(store, () => now);
+  const host = await frame(first, { action: "create", name: "Ada", capacity: 2 });
+  const guest = await frame(second, { action: "join", name: "Lin", roomId: host.roomId });
+  assert(host.token && guest.token);
+  assert.deepEqual((await message(first, host.token, "start")).reply, { ok: true });
+
+  now += 10 * 60_000;
+  const stillPlaying = await frame(second, { action: "sync", token: guest.token });
+  assert.equal(stillPlaying.state.players.find(({ id }) => id === host.playerId)?.connected, false);
+  const resumed = await frame(first, { action: "resume", token: host.token });
+  assert.equal(resumed.playerId, host.playerId);
+  assert.equal(resumed.state.players.find(({ id }) => id === host.playerId)?.isBot, false);
+});
+
 test("due istanze condividono la partita, rifiutano mosse duplicate e riprendono da SQLite", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "astro-rooms-"));
   const database = join(directory, "rooms.sqlite");

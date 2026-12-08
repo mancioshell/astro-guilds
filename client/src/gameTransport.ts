@@ -1,7 +1,8 @@
 import { Client, type Room } from "@colyseus/sdk";
-import { ACTIVE_GAMES_BATCH_SIZE, ACTIVE_GAMES_PATH, ROOM_TYPE, type ActiveGameSeat, type ActiveGameStatus, type CreateRoomOptions, type HostedFrame } from "../../shared/protocol.js";
+import { ACTIVE_GAMES_BATCH_SIZE, ACTIVE_GAMES_PATH, ROOM_TYPE, type ActiveGameSeat, type ActiveGameStatus, type CreateRoomOptions, type HostedFrame, type HostedRelayReply } from "../../shared/protocol.js";
 import { GameState } from "../../server/src/schema/GameState.js";
 import type { GameView } from "./gameView.js";
+import { connectRelay } from "./colyseusRelay.js";
 
 type RoomMessage = "options" | "score" | "start" | "voteOpening" | "setOpening" | "move" | "requestRecruitmentOrder" | "chat" | "suspend";
 
@@ -20,7 +21,8 @@ export interface GameConnection {
   leave(consented?: boolean): Promise<unknown>;
 }
 
-const endpoint = process.env.NEXT_PUBLIC_ASTRO_ENDPOINT;
+const useHostedRelay = process.env.NEXT_PUBLIC_ASTRO_TRANSPORT === "colyseus";
+const endpoint = useHostedRelay ? undefined : process.env.NEXT_PUBLIC_ASTRO_ENDPOINT;
 let colyseus: Client | undefined;
 
 function client(): Client {
@@ -68,7 +70,12 @@ async function post<T>(body: object, signal?: AbortSignal): Promise<T> {
   return await response.json() as T;
 }
 
-class HttpConnection implements GameConnection {
+function relayFrame(reply: HostedRelayReply): HostedFrame {
+  if (!reply.ok) throw new GameHttpError(reply.status, reply.message);
+  return reply.frame;
+}
+
+class HostedConnection implements GameConnection {
   readonly roomId: string;
   readonly sessionId: string;
   readonly reconnectionToken: string;
@@ -80,6 +87,7 @@ class HttpConnection implements GameConnection {
   private stopped = false;
   private automaticReconnect = true;
   private disconnected = false;
+  private relay: Awaited<ReturnType<typeof connectRelay>> | undefined;
   private readonly stateListeners: Array<(view: GameView) => void> = [];
   private readonly dropListeners: Array<() => void> = [];
   private readonly reconnectListeners: Array<() => void> = [];
@@ -94,7 +102,7 @@ class HttpConnection implements GameConnection {
     this.state = frame.state as GameView;
     this.version = frame.version;
     this.signature = JSON.stringify(frame.state);
-    this.schedule(650);
+    this.schedule(useHostedRelay ? 0 : 650);
   }
 
   onStateChange(listener: (state: GameView) => void): void { this.stateListeners.push(listener); }
@@ -105,7 +113,9 @@ class HttpConnection implements GameConnection {
   disableAutomaticReconnect(): void { this.automaticReconnect = false; }
 
   async request<Payload, Reply>(message: RoomMessage, payload?: Payload): Promise<Reply> {
-    const frame = await post<HostedFrame>({ action: "message", token: this.reconnectionToken, message, payload }, this.controller.signal);
+    const frame = this.relay
+      ? relayFrame(await this.relay.request("command", { message, payload }, { timeout: 9000 }) as HostedRelayReply)
+      : await post<HostedFrame>({ action: "message", token: this.reconnectionToken, message, payload }, this.controller.signal);
     if (!this.stopped) this.accept(frame);
     return frame.reply as Reply;
   }
@@ -127,7 +137,57 @@ class HttpConnection implements GameConnection {
   }
 
   private schedule(delay: number): void {
-    if (!this.stopped) this.timer = setTimeout(() => void this.poll(), delay);
+    if (!this.stopped) this.timer = setTimeout(() => void (useHostedRelay ? this.openRelay() : this.poll()), delay);
+  }
+
+  private async openRelay(): Promise<void> {
+    let relay: Awaited<ReturnType<typeof connectRelay>> | undefined;
+    try {
+      relay = await connectRelay(window.location.origin);
+      if (this.stopped) {
+        await relay.leave();
+        return;
+      }
+      relay.onMessage("snapshot", (frame: HostedFrame) => { if (!this.stopped) this.accept(frame); });
+      const frame = relayFrame(await relay.request("attach", this.reconnectionToken, { timeout: 9000 }) as HostedRelayReply);
+      if (!relay.connection.isOpen) throw new Error("Il WebSocket si è chiuso.");
+      if (this.stopped) {
+        await relay.leave();
+        return;
+      }
+      this.relay = relay;
+      relay.onLeave(() => {
+        if (this.relay !== relay || this.stopped) return;
+        this.relay = undefined;
+        if (this.handleDisconnect()) this.schedule(500);
+      });
+      this.accept(frame);
+      this.markConnected();
+    } catch (reason) {
+      if (relay?.connection.isOpen) void relay.leave().catch(() => undefined);
+      if (this.handleDisconnect(reason)) this.schedule(1600);
+    }
+  }
+
+  private markConnected(): void {
+    if (this.disconnected) {
+      this.disconnected = false;
+      for (const listener of this.reconnectListeners) listener();
+    }
+  }
+
+  private handleDisconnect(reason?: unknown): boolean {
+    if (this.stopped) return false;
+    if (!this.automaticReconnect || (reason instanceof GameHttpError && [401, 404].includes(reason.status))) {
+      this.stop();
+      if (reason instanceof GameHttpError) for (const listener of this.errorListeners) listener(reason.status, reason.message);
+      return false;
+    }
+    if (!this.disconnected) {
+      this.disconnected = true;
+      for (const listener of this.dropListeners) listener();
+    }
+    return true;
   }
 
   private async poll(): Promise<void> {
@@ -136,21 +196,9 @@ class HttpConnection implements GameConnection {
       const frame = await post<HostedFrame>({ action: "sync", token: this.reconnectionToken }, this.controller.signal);
       if (this.stopped) return;
       this.accept(frame);
-      if (this.disconnected) {
-        this.disconnected = false;
-        for (const listener of this.reconnectListeners) listener();
-      }
+      this.markConnected();
     } catch (reason) {
-      if (this.stopped) return;
-      if (!this.automaticReconnect || (reason instanceof GameHttpError && [401, 404].includes(reason.status))) {
-        this.stop();
-        if (reason instanceof GameHttpError) for (const listener of this.errorListeners) listener(reason.status, reason.message);
-        return;
-      }
-      if (!this.disconnected) {
-        this.disconnected = true;
-        for (const listener of this.dropListeners) listener();
-      }
+      if (!this.handleDisconnect(reason)) return;
       delay = 1600;
     }
     this.schedule(delay);
@@ -160,6 +208,7 @@ class HttpConnection implements GameConnection {
     this.stopped = true;
     clearTimeout(this.timer);
     this.controller.abort();
+    if (this.relay) void this.relay.leave().catch(() => undefined);
     for (const listener of this.leaveListeners) listener();
   }
 }
@@ -167,15 +216,15 @@ class HttpConnection implements GameConnection {
 export const gameTransport = {
   async create(options: CreateRoomOptions): Promise<GameConnection> {
     if (endpoint) return fromColyseus(await client().create<GameState>(ROOM_TYPE, options, GameState));
-    return new HttpConnection(await post<HostedFrame>({ action: "create", ...options }));
+    return new HostedConnection(await post<HostedFrame>({ action: "create", ...options }));
   },
   async join(name: string, roomId: string): Promise<GameConnection> {
     if (endpoint) return fromColyseus(await client().joinById<GameState>(roomId, { name }, GameState));
-    return new HttpConnection(await post<HostedFrame>({ action: "join", name, roomId }));
+    return new HostedConnection(await post<HostedFrame>({ action: "join", name, roomId }));
   },
   async resume(token: string): Promise<GameConnection> {
     if (endpoint) return fromColyseus(await client().reconnect<GameState>(token, GameState));
-    return new HttpConnection(await post<HostedFrame>({ action: "resume", token }));
+    return new HostedConnection(await post<HostedFrame>({ action: "resume", token }));
   },
   async lookup(seats: readonly ActiveGameSeat[], signal?: AbortSignal): Promise<ActiveGameStatus[]> {
     const games: ActiveGameStatus[] = [];

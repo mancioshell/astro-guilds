@@ -117,31 +117,27 @@ In the default Next.js mode, local rooms are stored in SQLite at `.astro-data/ro
 
 ### Optional Colyseus server
 
-Run `npm run dev:colyseus` to start the separate game server. Set `NEXT_PUBLIC_ASTRO_ENDPOINT=http://127.0.0.1:2567` in `.env.local` before starting or building Next.js. The standalone Colyseus server holds rooms in memory. The Vercel workflow uses the persistent Next.js API mode.
+Run `npm run dev:colyseus` to start the standalone server for local play. Set `NEXT_PUBLIC_ASTRO_ENDPOINT=http://127.0.0.1:2567` in `.env.local` before starting or building Next.js. Standalone rooms are held in memory. To try the persistent Vercel transport locally, set `NEXT_PUBLIC_ASTRO_TRANSPORT=colyseus` and start the app with `vercel dev`.
 
 ## Deploy to Vercel
 
-Create or link a Vercel project using the **Next.js** preset and **Node.js 22.x**. Run `vercel link` from your checkout to obtain `orgId` and `projectId` in the local `.vercel/project.json` file.
+Use the **Next.js** preset and enable **Fluid Compute** in your Vercel project settings. Run `vercel link` from your checkout to obtain `orgId` and `projectId` in the local `.vercel/project.json` file.
 
-In GitHub, open **Settings → Secrets and variables → Actions**. Add the configuration below as repository secrets or in the `production` environment. The two IDs can also be stored as Actions variables.
+Link **Upstash for Redis** to the Vercel project in **Production**. Verify that Vercel shows either both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or both `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Use a read/write token and keep the same Redis database across deployments so saved games remain available.
+
+In GitHub, open **Settings → Secrets and variables → Actions**. Use repository secrets or secrets in the `production` environment. The two IDs can also be stored as Actions variables.
 
 | Name | Where it comes from |
 | --- | --- |
-| `VERCEL_TOKEN` | An access token for the account or team that can deploy the project and manage its environment variables. |
+| `VERCEL_TOKEN` | An access token for the account or team that can deploy the project and read its environment variable configuration. |
 | `VERCEL_ORG_ID` | The `orgId` from `.vercel/project.json`. |
 | `VERCEL_PROJECT_ID` | The `projectId` from `.vercel/project.json`. |
 
-On the default branch, open **Actions → Deploy to Vercel → Run workflow** and choose a Redis mode.
+The [deployment workflow](./.github/workflows/deploy-vercel.yml) runs on every push to `main`. You can also run it from **Actions → Deploy to Vercel → Run workflow**. It checks the linked Redis configuration, deploys Next.js and Colyseus to the same Vercel project, then tests a production match and reconnection. GitHub's `production` environment and the workflow summary both show the production URL.
 
-| Redis mode | Additional configuration |
-| --- | --- |
-| `linked` | Default. Use Redis already configured in the Vercel project's Production environment. The app accepts `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` or the `KV_REST_API_URL` and `KV_REST_API_TOKEN` pair. |
-| `existing` | Add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as GitHub secrets. Use the read/write REST token from the database's Upstash console. The workflow verifies access and saves the values in Vercel Production. |
-| `provision` | Add `UPSTASH_EMAIL` and `UPSTASH_API_KEY` as GitHub secrets. The workflow reuses a matching Upstash database or creates one on the free plan, verifies access, and saves the credentials in Vercel Production. The optional Actions variable `UPSTASH_REDIS_REGION` sets the AWS primary region for new databases and defaults to `us-east-1`. |
+The browser uses `/api/game` for room creation, joining, and restoring a saved seat. It uses Colyseus over WebSocket at `/api/colyseus` for moves and state updates. When Vercel closes a connection, the browser opens a new one and uses its seat token to recover the match from Redis. Each started match keeps its human seats until they are explicitly abandoned. Ending a connection or suspending a match leaves its saved state available under **Ongoing games** in the same browser.
 
-Reuse the same Redis database for later deployments so saved rooms remain available. The [deployment workflow](./.github/workflows/deploy-vercel.yml) runs the test suite, checks Redis configuration, builds the full app and API, and publishes them to Vercel. The workflow summary shows the deployment URL.
-
-[Vercel's GitHub Actions guide](https://vercel.com/kb/guide/how-can-i-use-github-actions-with-vercel) · [Vercel access tokens](https://vercel.com/account/tokens) · [Upstash REST credentials](https://upstash.com/docs/redis/features/restapi) · [Upstash database provisioning](https://upstash.com/docs/devops/developer-api/redis/create_database_global)
+[Vercel's GitHub Actions guide](https://vercel.com/kb/guide/how-can-i-use-github-actions-with-vercel) · [WebSockets on Vercel](https://vercel.com/docs/functions/websockets) · [Connect Upstash Redis](https://upstash.com/docs/redis/howto/vercelintegration)
 
 ## Project layout
 

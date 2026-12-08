@@ -7,7 +7,7 @@ import { isPlayerCount, type GameSetupOptions, type PlayerCount } from "../../..
 import { BotAI, type BotPlan } from "../ai/BotAI.js";
 import { activeBot, applyMove, assignSeatToBot, canAct, createGame, getLegalMoves, requestRecruitmentOrder, turnRevision, updateSavedGame, type GamePosition } from "../logic/RulesEngine.js";
 import { ChatMessageState, GameState, PlayerState, syncGameState } from "../schema/GameState.js";
-import type { RoomStore } from "./RoomStore.js";
+import { getRoomStore, type RoomStore } from "./RoomStore.js";
 
 const HEARTBEAT_INTERVAL = 5_000;
 const ONLINE_WINDOW = 20_000;
@@ -194,7 +194,9 @@ export class HostedRooms {
       } else if (!seat.suspended && now - seat.lastSeen >= HEARTBEAT_INTERVAL) seat.lastSeen = now;
 
       if (request.action === "sync") {
-        if (online(seat, now)) {
+        // Lobby places can expire. Once a game starts, a seat is reserved until
+        // its owner explicitly leaves, even if all connections go away.
+        if (!room.game && online(seat, now)) {
           for (const old of room.seats) {
             if (old.id !== seat.id && !old.suspended && now - old.lastSeen > REJOIN_WINDOW) this.removeSeat(room, old.id, now);
           }
@@ -330,4 +332,9 @@ export class HostedRooms {
     }
     throw new HostedGameError(503, "La stanza è occupata. Riprova.");
   }
+}
+
+export function getHostedRooms(): HostedRooms {
+  const delay = Number(process.env.ASTRO_BOT_DELAY_MS ?? "650");
+  return new HostedRooms(getRoomStore(), Date.now, Number.isInteger(delay) && delay >= 5 && delay <= 6000 ? delay : 650);
 }

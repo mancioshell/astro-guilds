@@ -1,6 +1,8 @@
 import type { EndReason, GameMove, GamePhase, GameSetupOptions, MoveError, PlayerCount, PlayerSetup } from "./types.js";
 
 export const ROOM_TYPE = "astro_guilds";
+export const RELAY_ROOM_TYPE = "astro_guilds_relay";
+export const RELAY_PATH = "/api/colyseus";
 export const NAME_MAX_LENGTH = 24;
 export const CHAT_MAX_LENGTH = 240;
 export const BOT_NAMES = ["Vela", "Orione", "Nova", "Altair"] as const;
@@ -109,3 +111,7 @@ export interface HostedFrame {
   token?: string;
   reply?: unknown;
 }
+
+export type HostedRelayReply =
+  | { ok: true; frame: HostedFrame }
+  | { ok: false; status: number; message: string };

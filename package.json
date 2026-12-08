@@ -14,17 +14,20 @@
     "build:colyseus": "tsc -p tsconfig.server.json",
     "start:colyseus": "node dist/node/server/src/index.js",
     "dev:colyseus": "tsx watch server/src/index.ts",
-    "test": "tsx --test tests/rules.test.ts tests/room.test.ts tests/hosted-room.test.ts"
+    "test": "tsx --test tests/rules.test.ts tests/room.test.ts tests/hosted-room.test.ts tests/hosted-colyseus.test.ts"
   },
   "dependencies": {
+    "@colyseus/core": "0.18.30",
     "@colyseus/schema": "5.0.52",
     "@colyseus/sdk": "^0.18.0",
     "@colyseus/ws-transport": "^0.18.0",
+    "@vercel/functions": "3.12.2",
     "colyseus": "0.18.12",
     "lucide-react": "^1.88.0",
     "next": "16.5.1",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
