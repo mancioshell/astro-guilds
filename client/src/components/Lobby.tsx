@@ -1,6 +1,6 @@
 import { ArrowRight, Bot, Check, ChevronRight, CircleHelp, Compass, Copy, Crown, Hexagon, History, Link, Orbit, Rocket, Satellite, Users, Zap } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { NAME_MAX_LENGTH, fillPlayerSeats, selectedFirstOfficer, type ActiveGameStatus, type OpeningMethod, type OpeningSettings } from "../../../shared/protocol.js";
+import { NAME_MAX_LENGTH, fillPlayerSeats, selectedFirstOfficer, type ActiveGameStatus, type CreateRoomOptions, type OpeningMethod, type OpeningSettings } from "../../../shared/protocol.js";
 import { DELUXE_PRESTIGE_RESERVE, PLAYER_COUNT_RULES, type PlayerCount } from "../../../shared/types.js";
 import { PHASE_NAMES, type GameView } from "../gameView.js";
 import type { ActiveGamesState, ConnectionStatus } from "../useGameRoom.js";
@@ -43,7 +43,7 @@ interface LobbyProps {
   selfId: string;
   starting: boolean;
   voting: boolean;
-  onCreate: (name: string, capacity: PlayerCount, deluxePrestige: boolean) => void;
+  onCreate: (options: CreateRoomOptions) => void;
   onJoin: (name: string, code: string) => void;
   onStart: () => void;
   onVote: (id: string) => void;
@@ -61,6 +61,7 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
   const [mode, setMode] = useState<"create" | "join">(invite ? "join" : "create");
   const [capacity, setCapacity] = useState<PlayerCount>(3);
   const [deluxePrestige, setDeluxePrestige] = useState(false);
+  const [balancedGame, setBalancedGame] = useState(false);
   const [name, setName] = useState("");
   const [code, setCode] = useState(invite);
   const busy = status === "connecting" || status === "reconnecting" || Boolean(roomCode && !view);
@@ -86,7 +87,7 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim() || busy) return;
-    if (mode === "create") onCreate(name.trim(), capacity, capacity === 5 && deluxePrestige);
+    if (mode === "create") onCreate({ name: name.trim(), capacity, deluxePrestige: capacity === 5 && deluxePrestige, balancedGame });
     else if (code.trim()) onJoin(name.trim(), code.trim());
   }
 
@@ -134,6 +135,7 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
           {view.capacity === 5 && <p className="inline-tip">Riserva iniziale di Prestigio · {view.deluxePrestige
             ? `${DELUXE_PRESTIGE_RESERVE} (Deluxe)`
             : `${PLAYER_COUNT_RULES[5].prestigeReserve} (classica)`}</p>}
+          {view.balancedGame && <p className="inline-tip">Variante Balanced Game attiva</p>}
           {error && <p className="error-note" role="alert">{error}</p>}
           {host ? <div>
             <label className="field-label" htmlFor="opening-method">Come scegliere il Primo Ufficiale</label>
@@ -193,6 +195,14 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
                 <option value="classic">Classica · {PLAYER_COUNT_RULES[5].prestigeReserve} punti</option>
                 <option value="deluxe">Deluxe · {DELUXE_PRESTIGE_RESERVE} punti</option>
               </select>
+            </div>}
+            {mode === "create" && <div>
+              <label className="choice-toggle">
+                <input type="checkbox" checked={balancedGame} aria-describedby="balanced-game-rules"
+                  onChange={(event) => setBalancedGame(event.currentTarget.checked)} disabled={busy} />
+                <span>Balanced Game</span>
+              </label>
+              <small id="balanced-game-rules">Laboratorio Ricerca 8 Crediti, Centro Logistico 7. Chi parte con Energia riceve 1 Credito in meno.</small>
             </div>}
             {error && <p className="error-note" role="alert">{error}</p>}
             <button className="button primary full" disabled={busy} type="submit">

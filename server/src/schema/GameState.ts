@@ -133,6 +133,7 @@ export const GameState = schema({
   openingNominee: t.string().default(""),
   productionOutput: GoodsState,
   deluxePrestige: t.boolean().default(false),
+  balancedGame: t.boolean().default(false),
 }, "GameState");
 export type GameState = SchemaType<typeof GameState>;
 
@@ -174,6 +175,7 @@ function syncHistory<Source extends { id: number }, Row extends { id: number }>(
 /** Proietta solo lo stato pubblico. Connessioni e chat appartengono alla stanza. */
 export function syncGameState(target: GameState, game: GamePosition): void {
   target.round = game.round;
+  target.balancedGame = game.balancedGame === true;
   target.phase = game.phase;
   target.firstOfficerId = game.players[game.firstOfficerSeat]!.id;
   target.activePlayerId = game.activeSeat === null ? "" : game.players[game.activeSeat]!.id;

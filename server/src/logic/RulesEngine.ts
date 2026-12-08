@@ -3,7 +3,7 @@ import {
   BOARD_SLOTS, DELUXE_PRESTIGE_RESERVE, DUEL_SUPPLY, MARKET_CAPACITY, MARKET_VALUES, PLAYER_COUNT_RULES,
   RESOURCE_IDS, RESOURCE_NAMES, ROLE_NAMES, SECTOR_SUPPLY, availableGoods, emptyInventory, isPlayerCount,
   type CargoShip, type DroneLocation, type EndReason, type FinalResult, type GameEvent,
-  type GameMotion, type GameMotionDetails, type GameMove, type GamePhase, type Inventory, type MoveError, type PlayerBoard, type PlayerCount, type PlayerSetup,
+  type GameMotion, type GameMotionDetails, type GameMove, type GamePhase, type GameSetupOptions, type Inventory, type MoveError, type PlayerBoard, type PlayerCount, type PlayerSetup,
   type PayoutBonusId, type PayoutWaiver, type ProductionBonus, type Resource, type RoleCard, type RoleId, type SectorKind,
 } from "../../../shared/types.js";
 
@@ -16,6 +16,7 @@ export interface GamePosition {
   phase: GamePhase;
   players: PlayerBoard[];
   playerCount: PlayerCount;
+  balancedGame?: boolean;
   firstOfficerSeat: number;
   activeSeat: number | null;
   roleOwnerSeat: number | null;
@@ -84,7 +85,9 @@ function refillOffer(game: GamePosition): void {
   }
 }
 
-export function createGame(seats: readonly PlayerSetup[], seed: number, firstOfficerId = seats[0]?.id, deluxePrestige = false): GamePosition {
+export function createGame(
+  seats: readonly PlayerSetup[], seed: number, firstOfficerId = seats[0]?.id, setup: GameSetupOptions | boolean = {},
+): GamePosition {
   const count = seats.length;
   if (!isPlayerCount(count)) throw new RangeError("Astro Guilds richiede da 2 a 5 giocatori.");
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
@@ -96,6 +99,7 @@ export function createGame(seats: readonly PlayerSetup[], seed: number, firstOff
   }
 
   const rules = PLAYER_COUNT_RULES[count];
+  const { balancedGame = false, deluxePrestige = false } = typeof setup === "boolean" ? { deluxePrestige: setup } : setup;
   const firstOfficerSeat = seats.findIndex(({ id }) => id === firstOfficerId);
   if (firstOfficerSeat < 0) throw new RangeError("Il Primo Ufficiale deve occupare un posto in partita.");
   const startingSilicon = count === 2 ? 1 : count === 5 ? 3 : 2;
@@ -107,7 +111,8 @@ export function createGame(seats: readonly PlayerSetup[], seed: number, firstOff
     remaining[kind]--;
     return {
       id: seat.id, name: seat.name.trim(), isBot: seat.isBot,
-      credits: rules.initialCredits, prestige: 0, parkingDrones: 0, goods: emptyInventory(),
+      credits: rules.initialCredits - Number(balancedGame && kind === "energy"),
+      prestige: 0, parkingDrones: 0, goods: emptyInventory(),
       sectors: [{ slot: 0, kind, drones: 0 }], buildings: [],
     };
   });
@@ -116,6 +121,7 @@ export function createGame(seats: readonly PlayerSetup[], seed: number, firstOff
 
   const game: GamePosition = {
     revision: 1, round: 1, phase: "roleSelection", players, playerCount: count, firstOfficerSeat, activeSeat: firstOfficerSeat,
+    balancedGame,
     roleOwnerSeat: null, activeRole: null, pendingRole: null, rolePicks: 0, phaseTurns: 0,
     roles: rules.roles.map((id) => ({ id, credits: 0, chosenBy: null })),
     sectorDeck, sectorShuffleSeed, discardedSectors: [], offer: [], explorerDrewExtra: false, minesRemaining: remaining.mine,
@@ -172,7 +178,7 @@ function isRoleOwner(game: GamePosition, player: PlayerBoard): boolean {
 
 export function getBuildingCost(game: GamePosition, player: PlayerBoard, id: BuildingId, waiveBonus = false, mines = activeMineCount(player)): number {
   const privilege = !waiveBonus && game.activeRole === "engineer" && isRoleOwner(game, player);
-  return buildingPrice(id, Math.min(mines, activeMineCount(player)), privilege);
+  return buildingPrice(id, Math.min(mines, activeMineCount(player)), privilege, game.balancedGame);
 }
 
 export function getProduction(player: PlayerBoard): Inventory {
@@ -273,16 +279,16 @@ function constructionMoves(game: GamePosition, player: PlayerBoard): GameMove[] 
     if (owned.has(building) || game.buildingStock[building] <= 0) continue;
     const { slots: size, mineLevel } = BUILDINGS[building];
     const maxDiscount = Math.min(activeMines, mineLevel);
-    if (buildingPrice(building, maxDiscount, privilege) > player.credits) continue;
+    if (buildingPrice(building, maxDiscount, privilege, game.balancedGame) > player.credits) continue;
     const sites: Extract<GameMove, { kind: "build" }>[] = availableBuildingSlots(taken, size)
       .map((slot) => ({ kind: "build", building, slot }));
     if (size === 2) {
       sites.unshift(...rearrangeTargets.map((slot): Extract<GameMove, { kind: "build" }> => ({ kind: "build", building, slot, rearrange: true })));
     }
     for (let discount = maxDiscount; discount >= 0; discount--) {
-      const cost = buildingPrice(building, discount, privilege);
+      const cost = buildingPrice(building, discount, privilege, game.balancedGame);
       if (cost > player.credits) break;
-      const fullPrice = buildingPrice(building, discount, false);
+      const fullPrice = buildingPrice(building, discount, false, game.balancedGame);
       const canWaive = fullPrice > cost && fullPrice <= player.credits;
       for (const site of sites) {
         const move = discount === maxDiscount ? site : { ...site, mineDiscount: discount };

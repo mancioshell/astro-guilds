@@ -1,6 +1,5 @@
 import { Client, type Room } from "@colyseus/sdk";
-import { ACTIVE_GAMES_BATCH_SIZE, ACTIVE_GAMES_PATH, ROOM_TYPE, type ActiveGameSeat, type ActiveGameStatus, type HostedFrame } from "../../shared/protocol.js";
-import type { PlayerCount } from "../../shared/types.js";
+import { ACTIVE_GAMES_BATCH_SIZE, ACTIVE_GAMES_PATH, ROOM_TYPE, type ActiveGameSeat, type ActiveGameStatus, type CreateRoomOptions, type HostedFrame } from "../../shared/protocol.js";
 import { GameState } from "../../server/src/schema/GameState.js";
 import type { GameView } from "./gameView.js";
 
@@ -166,8 +165,7 @@ class HttpConnection implements GameConnection {
 }
 
 export const gameTransport = {
-  async create(name: string, capacity: PlayerCount, deluxePrestige: boolean): Promise<GameConnection> {
-    const options = { name, capacity, deluxePrestige };
+  async create(options: CreateRoomOptions): Promise<GameConnection> {
     if (endpoint) return fromColyseus(await client().create<GameState>(ROOM_TYPE, options, GameState));
     return new HttpConnection(await post<HostedFrame>({ action: "create", ...options }));
   },

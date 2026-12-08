@@ -50,7 +50,9 @@ function Rules({ close }: { close: () => void }) {
       <h3>Fine partita</h3>
       <p>Il round si completa se finisce il Prestigio, se la Nave Coloniale non può essere ricaricata a sufficienza o se una gilda occupa tutti i suoi spazi Struttura. Alla fine si sommano i VP delle spedizioni, i VP base delle Strutture e i bonus delle Strutture Grandi attive.</p>
       <h3>Variante a due</h3>
-      <p>Ogni gilda parte con 3 Crediti. Il Primo Ufficiale riceve Silicio e l’altra gilda Energia. Si usano 35 Settori, 5 Miniere e 40 merci. Ci sono 65 VP, 40 Droni in riserva e 2 sulla Nave Coloniale. Si scelgono tre ruoli a testa, alternandosi. Le due stive Cargo contengono 4 e 6 risorse.</p>
+      <p>Di base ogni gilda parte con 3 Crediti. Il Primo Ufficiale riceve Silicio e l’altra gilda Energia. Si usano 35 Settori, 5 Miniere e 40 merci. Ci sono 65 VP, 40 Droni in riserva e 2 sulla Nave Coloniale. Si scelgono tre ruoli a testa, alternandosi. Le due stive Cargo contengono 4 e 6 risorse.</p>
+      <h3>Balanced Game</h3>
+      <p>Se attivi la variante alla creazione della stanza, il Laboratorio Ricerca costa 8 Crediti e il Centro Logistico 7. Le gilde che iniziano con Energia ricevono 1 Credito in meno.</p>
     </div>
   </Modal>;
 }
@@ -277,7 +279,7 @@ function GameScreen({ room, game, connected, error, onError, onRules, onLeave, o
 
     {warehouse === scope && game.phase === "warehouse" && myTurn && <WarehouseModal choices={actionReady ? storeOptions : (turnOptions?.moves ?? []).filter((move) => move.kind === "store")}
       goods={self.goods} capacity={warehouseCapacity} busy={!actionReady} onMove={play} onClose={() => setWarehouse(undefined)} />}
-    {reference === "structures" && <StructuresReference stock={game.buildingStock} player={self}
+    {reference === "structures" && <StructuresReference stock={game.buildingStock} player={self} balancedGame={game.balancedGame}
       engineerPrivilege={game.activeRole === "engineer" ? game.roleOwnerId === self.id : null} onClose={() => setReference(undefined)} />}
     {reference === "market" && <MarketReference onClose={() => setReference(undefined)} />}
     {leavePrompt && <Modal title="Torna alla schermata iniziale" onClose={() => { if (!suspending) setLeavePrompt(false); }}><div className="modal-body space-y-4">
@@ -336,7 +338,7 @@ export default function App({ invite }: { invite: string }) {
         onSuspend={() => void connection.suspend()} suspending={connection.suspending} />
       : <Lobby invite={invite} status={connection.status} error={connection.error}
         {...(room ? { roomCode: room.roomId } : {})} view={game} selfId={room?.sessionId ?? ""} starting={starting} voting={voting}
-        onCreate={(name, capacity, deluxePrestige) => void connection.create(name, capacity, deluxePrestige)}
+        onCreate={(options) => void connection.create(options)}
         onJoin={(name, code) => void connection.join(name, code)}
         onStart={() => void start()} onVote={(id) => void setOpening(id)} onOpening={(settings) => void setOpening(settings)}
         onLeave={connection.leave} onRules={onRules}

@@ -1,4 +1,4 @@
-import type { EndReason, GameMove, GamePhase, MoveError, PlayerCount, PlayerSetup } from "./types.js";
+import type { EndReason, GameMove, GamePhase, GameSetupOptions, MoveError, PlayerCount, PlayerSetup } from "./types.js";
 
 export const ROOM_TYPE = "astro_guilds";
 export const NAME_MAX_LENGTH = 24;
@@ -7,10 +7,13 @@ export const BOT_NAMES = ["Vela", "Orione", "Nova", "Altair"] as const;
 export const ACTIVE_GAMES_PATH = "/active-games";
 export const ACTIVE_GAMES_BATCH_SIZE = 24;
 
-export interface JoinOptions {
+export interface JoinOptions extends GameSetupOptions {
   name: string;
   capacity?: PlayerCount;
-  deluxePrestige?: boolean;
+}
+
+export interface CreateRoomOptions extends JoinOptions {
+  capacity: PlayerCount;
 }
 
 export interface StartOptions {

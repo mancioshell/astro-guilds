@@ -42,6 +42,23 @@ test("la riserva Deluxe si salva nella stanza e si applica solo a cinque giocato
   }
 });
 
+test("Balanced Game si conserva tra la creazione, l’avvio e la ripresa della stanza", async (t) => {
+  const store = new SqliteRoomStore(":memory:");
+  t.after(() => store.close());
+  const first = new HostedRooms(store);
+  const second = new HostedRooms(store);
+  const host = await frame(first, { action: "create", name: "Ada", capacity: 5, balancedGame: true, deluxePrestige: true });
+  const guest = await frame(second, { action: "join", name: "Lin", roomId: host.roomId });
+  assert(host.token && guest.token);
+  assert.equal(guest.state.balancedGame, true);
+  const started = await message(second, host.token, "start");
+  assert.deepEqual(started.reply, { ok: true });
+  const resumed = await frame(first, { action: "resume", token: guest.token });
+  assert.equal(resumed.state.balancedGame, true);
+  assert.equal(resumed.state.prestigeReserve, 126);
+  assert.deepEqual(resumed.state.players.map(({ credits }) => credits), [4, 4, 4, 3, 3]);
+});
+
 test("due istanze condividono la partita, rifiutano mosse duplicate e riprendono da SQLite", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "astro-rooms-"));
   const database = join(directory, "rooms.sqlite");

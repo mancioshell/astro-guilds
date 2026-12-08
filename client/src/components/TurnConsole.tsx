@@ -157,7 +157,7 @@ export function TurnConsole({ game, self, choices, motions, turn, syncing, place
 
     {turn && game.phase === "build" && <div className="phase-content">
       <p className="phase-instruction">Scegli una Struttura, poi lo slot in cui costruirla.</p>
-      <BuildingShop player={self} stock={game.buildingStock} choices={constructionChoices}
+      <BuildingShop player={self} stock={game.buildingStock} choices={constructionChoices} balancedGame={game.balancedGame}
         selected={placement?.kind === "build" ? placement.building : null} staffed={staff} privilege={game.roleOwnerId === self.id}
         waiveBonus={waiveEngineeringBonus} mineDiscount={mineDiscount}
         onSelect={(building) => onPlacement({ kind: "build", building })} onStaff={onStaff} />

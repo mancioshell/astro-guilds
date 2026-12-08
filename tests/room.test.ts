@@ -122,10 +122,13 @@ test("i client condividono la partita, possono sospenderla e proseguono fino all
   await host.leave(false);
   await until(async () => (await listGames(original))[0]?.connection === "suspended" ? true : undefined, "posto sospeso nel server");
 
-  const otherRoom = await client.create<GameState>(ROOM_TYPE, { name: "Seconda gilda", capacity: 2 }, GameState);
+  const otherRoom = await client.create<GameState>(ROOM_TYPE, { name: "Seconda gilda", capacity: 2, balancedGame: true }, GameState);
   otherRoom.reconnection.enabled = false;
   rooms.push(otherRoom);
   assert.deepEqual(await otherRoom.request<undefined, RoomReply>("start"), { ok: true });
+  await until(() => otherRoom.state?.phase === "roleSelection" ? true : undefined, "avvio della variante Balanced Game");
+  assert.equal(otherRoom.state.balancedGame, true);
+  assert.deepEqual(otherRoom.state.players.map(({ credits }) => credits), [3, 2]);
   await delay(1150);
   assert.deepEqual((await listGames(original, seatFor(otherRoom))).map((game) => game.connection), ["suspended", "connected"]);
   await otherRoom.leave();

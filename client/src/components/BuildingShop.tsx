@@ -14,13 +14,14 @@ interface BuildingShopProps {
   selected: BuildingId | null;
   staffed: boolean;
   privilege: boolean;
+  balancedGame: boolean;
   waiveBonus: boolean;
   mineDiscount: number | undefined;
   onSelect: (id: BuildingId) => void;
   onStaff: (value: boolean) => void;
 }
 
-export function BuildingShop({ player, stock, choices, selected, staffed, privilege, waiveBonus, mineDiscount, onSelect, onStaff }: BuildingShopProps) {
+export function BuildingShop({ player, stock, choices, selected, staffed, privilege, balancedGame, waiveBonus, mineDiscount, onSelect, onStaff }: BuildingShopProps) {
   const [catalog, setCatalog] = useState(false);
   const legal = new Set(choices.map(({ building }) => building));
   const mines = activeMineCount(player);
@@ -37,7 +38,7 @@ export function BuildingShop({ player, stock, choices, selected, staffed, privil
       {visible.map((id) => {
         const definition = BUILDINGS[id];
         const copies = stock[id] ?? 0;
-        const cost = buildingPrice(id, id === selected ? mineDiscount ?? mines : mines, privilege && !(id === selected && waiveBonus));
+        const cost = buildingPrice(id, id === selected ? mineDiscount ?? mines : mines, privilege && !(id === selected && waiveBonus), balancedGame);
         const owned = player.buildings.some((tile) => tile.id === id);
         return <button key={id} type="button" className="shop-card" disabled={!legal.has(id)} aria-pressed={selected === id} onClick={() => onSelect(id)}>
           <span className="shop-card-head"><span><BuildingIcon building={id} />{definition.name}</span>

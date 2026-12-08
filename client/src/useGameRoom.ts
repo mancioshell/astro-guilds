@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ActiveGameSeat, ActiveGameStatus, RoomReply } from "../../shared/protocol.js";
-import type { PlayerCount } from "../../shared/types.js";
+import type { ActiveGameSeat, ActiveGameStatus, CreateRoomOptions, RoomReply } from "../../shared/protocol.js";
 import type { GameView } from "./gameView.js";
 import { gameTransport, type GameConnection } from "./gameTransport.js";
 import { SAVED_SEAT_PREFIX, forgetSeat, rememberSeat, savedSeat, savedSeats } from "./savedGames.js";
@@ -150,8 +149,7 @@ export function useGameRoom() {
     if (token) void connect(() => gameTransport.resume(token), "restore");
   }, [connect]);
 
-  const create = (name: string, capacity: PlayerCount, deluxePrestige: boolean) =>
-    connect(() => gameTransport.create(name, capacity, deluxePrestige));
+  const create = (options: CreateRoomOptions) => connect(() => gameTransport.create(options));
   const join = (name: string, code: string) => connect(() => gameTransport.join(name, code));
   const resume = (game: ActiveGameStatus) => connect(async () => {
     const seat = savedSeat(game);

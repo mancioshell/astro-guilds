@@ -1,7 +1,7 @@
 import { CircleHelp, Coins, Trophy } from "lucide-react";
 import { useState } from "react";
 import {
-  BUILDING_IDS, BUILDINGS, activeMineCount, availableBuildingSlots, buildingPrice, getOccupiedBuildingSlots, type BuildingId,
+  BUILDING_IDS, BUILDINGS, activeMineCount, availableBuildingSlots, baseBuildingPrice, buildingPrice, getOccupiedBuildingSlots, type BuildingId,
 } from "../../../shared/buildings.js";
 import { BOARD_SLOTS, MARKET_CAPACITY, MARKET_VALUES, RESOURCE_IDS, RESOURCE_NAMES, type PlayerBoard } from "../../../shared/types.js";
 import { BuildingIcon, ResourceIcon } from "./GameIcons.js";
@@ -11,6 +11,7 @@ interface StructuresReferenceProps {
   stock: Record<BuildingId, number>;
   player: PlayerBoard;
   engineerPrivilege: boolean | null;
+  balancedGame: boolean;
   onClose: () => void;
 }
 
@@ -20,7 +21,7 @@ const catalogSections = [
   ["large", "Strutture Grandi"],
 ] as const;
 
-export function StructuresReference({ stock, player, engineerPrivilege, onClose }: StructuresReferenceProps) {
+export function StructuresReference({ stock, player, engineerPrivilege, balancedGame, onClose }: StructuresReferenceProps) {
   const [section, setSection] = useState<(typeof catalogSections)[number][0]>("buildable");
   const [simulatePrivilege, setSimulatePrivilege] = useState(true);
   const privilege = engineerPrivilege ?? simulatePrivilege;
@@ -29,7 +30,7 @@ export function StructuresReference({ stock, player, engineerPrivilege, onClose 
   const hasSpace = { 1: availableBuildingSlots(occupied, 1).length > 0, 2: occupied.size <= BOARD_SLOTS - 2 };
   const owned = new Set(player.buildings.map(({ id }) => id));
   const entries = BUILDING_IDS.map((id) => ({
-    id, definition: BUILDINGS[id], copies: stock[id], price: buildingPrice(id, mines, privilege),
+    id, definition: BUILDINGS[id], copies: stock[id], price: buildingPrice(id, mines, privilege, balancedGame),
   }));
   const buildable = entries.filter(({ id, definition, copies, price }) => copies > 0 && !owned.has(id) && hasSpace[definition.slots] && price <= player.credits);
   const sections = { buildable, all: entries, large: entries.filter(({ definition }) => definition.slots === 2) };
@@ -52,7 +53,7 @@ export function StructuresReference({ stock, player, engineerPrivilege, onClose 
       {section === "large" && <p className="phase-instruction">Ogni Struttura Grande assegna i suoi VP base e il bonus di fine partita se ha un Drone assegnato.</p>}
       <ul className="reference-building-list" aria-label={catalogSections.find(([value]) => value === section)?.[1]}>
         {sections[section].map(({ id, definition, copies, price }) => {
-          const cost = section === "buildable" ? price : definition.cost;
+          const cost = section === "buildable" ? price : baseBuildingPrice(id, balancedGame);
           return <li className="reference-building" key={id}>
             <div className="reference-building-heading">
               <BuildingIcon building={id} size={19} /><h3>{definition.name}</h3>

@@ -28,6 +28,29 @@ function settle(game: GamePosition): GamePosition {
   return game;
 }
 
+test("Balanced Game sottrae un Credito alle gilde con Energia e applica i costi invertiti in costruzione", () => {
+  for (const count of [2, 3, 4, 5] as const) {
+    const setup = createGame(seats(count), 21, "p1", { balancedGame: true });
+    const classic = createGame(seats(count), 21, "p1");
+    assert.equal(setup.players[1]!.sectors[0]!.kind, "silicon");
+    assert.equal(setup.players[0]!.sectors[0]!.kind, "energy");
+    assert.deepEqual(setup.players.map(({ credits, sectors: [tile] }) => [credits, tile!.kind]),
+      classic.players.map(({ credits, sectors: [tile] }) => [credits - Number(tile!.kind === "energy"), tile!.kind]));
+  }
+
+  const game = createGame(seats(2), 21, "p0", { balancedGame: true });
+  const player = active(game);
+  assert.equal(getBuildingCost(game, player, "researchLab"), 8);
+  assert.equal(getBuildingCost(game, player, "logisticsCenter"), 7);
+  player.credits = 6;
+  const engineering = play(game, { kind: "chooseRole", role: "engineer" });
+  assert.equal(getBuildingCost(engineering, active(engineering), "researchLab"), 7);
+  assert(!options(engineering).some((move) => move.kind === "build" && move.building === "researchLab"));
+  const constructed = play(engineering, { kind: "build", building: "logisticsCenter", slot: 0 });
+  assert.equal(constructed.players[0]!.credits, 0);
+  assert.equal(constructed.players[0]!.buildings[0]!.id, "logisticsCenter");
+});
+
 test("la scelta del ruolo si può annullare prima di incassare Crediti o avviare l’azione", () => {
   const players = seats(2);
   players[0]!.isBot = false;

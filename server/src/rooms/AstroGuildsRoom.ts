@@ -37,6 +37,7 @@ export class AstroGuildsRoom extends Room<{ state: GameState }> {
     this.maxClients = capacity;
     this.state.capacity = capacity;
     this.state.deluxePrestige = capacity === 5 && options.deluxePrestige === true;
+    this.state.balancedGame = options.balancedGame === true;
     this.onMessage("options", (client): TurnOptions => this.turnOptions(client));
     this.onMessage("score", (client) => ({ prestige: this.game?.players.find(({ id }) => id === client.sessionId)?.prestige ?? 0 }));
     this.onMessage<unknown>("start", (client, payload): RoomReply => this.startGame(client, payload));
@@ -128,7 +129,7 @@ export class AstroGuildsRoom extends Room<{ state: GameState }> {
     const players = fillPlayerSeats(this.state.players.map(({ id, name }) => ({ id, name, isBot: false })), this.state.capacity);
     const firstOfficerId = resolveFirstOfficer(players, payload, this.state.players.map(({ openingVote }) => openingVote), this.opening, randomInt);
     if (!firstOfficerId) return { ok: false, error: "invalidFirstOfficer" };
-    this.commit(createGame(players, randomBytes(4).readUInt32LE(), firstOfficerId, this.state.deluxePrestige));
+    this.commit(createGame(players, randomBytes(4).readUInt32LE(), firstOfficerId, this.state));
     void this.lock().catch((error: unknown) => console.error("Impossibile bloccare la stanza", error));
     return { ok: true };
   }

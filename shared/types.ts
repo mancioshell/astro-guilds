@@ -82,6 +82,11 @@ export const ROLE_NAMES = {
 
 export type PlayerCount = 2 | 3 | 4 | 5;
 
+export interface GameSetupOptions {
+  deluxePrestige?: boolean;
+  balancedGame?: boolean;
+}
+
 export interface PlayerCountRules {
   readonly initialCredits: number;
   readonly prestigeReserve: number;

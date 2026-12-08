@@ -23,6 +23,8 @@ Each guild has 12 spaces for Sectors and Mines and another 12 for Structures. Ea
 
 When creating a five-player room, you can select the Deluxe Prestige reserve of 126 points. The classic reserve of 122 points is the default.
 
+Enable **Balanced Game** when creating a room to use a base price of 8 Credits for the Research Lab and 7 Credits for the Logistics Center. Each guild whose starting Sector is Energy receives one fewer Credit than the amount in the table. The option is available for any player count and can be combined with the Deluxe Prestige reserve.
+
 | Resource | Sectors at 2 | Goods at 2 | Sectors at 3–5 | Goods at 3–5 | Market price |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Energy | 7 | 8 | 10 | 10 | 0 |

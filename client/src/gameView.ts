@@ -45,6 +45,7 @@ export interface GameView {
   droneReserve: number;
   prestigeReserve: number;
   deluxePrestige: boolean;
+  balancedGame: boolean;
   minesRemaining: number;
   sectorDeckSize: number;
   discardedSectorCount: number;

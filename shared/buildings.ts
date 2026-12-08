@@ -165,8 +165,17 @@ export function getBuildingStock(id: BuildingId, count: PlayerCount): number {
   return building.slots === 2 ? 1 : 2;
 }
 
-export function buildingPrice(id: BuildingId, activeMines: number, engineerPrivilege: boolean): number {
-  const { cost, mineLevel } = BUILDINGS[id];
+export function baseBuildingPrice(id: BuildingId, balancedGame = false): number {
+  if (balancedGame) {
+    if (id === "researchLab") return BUILDINGS.logisticsCenter.cost;
+    if (id === "logisticsCenter") return BUILDINGS.researchLab.cost;
+  }
+  return BUILDINGS[id].cost;
+}
+
+export function buildingPrice(id: BuildingId, activeMines: number, engineerPrivilege: boolean, balancedGame = false): number {
+  const cost = baseBuildingPrice(id, balancedGame);
+  const { mineLevel } = BUILDINGS[id];
   return Math.max(0, cost - Math.min(activeMines, mineLevel) - Number(engineerPrivilege));
 }
 
