@@ -69,9 +69,11 @@ test("la variante a due assegna le dotazioni iniziali e alterna tre scelte a tes
   assert.deepEqual(createGame(seats(2), 33, "p1").players.map(({ sectors }) => sectors[0]?.kind), ["energy", "silicon"]);
   assert.equal(game.prestigeReserve, 65);
   assert.equal(game.minesRemaining, 5);
-  assert.equal(game.sectorDeck.length + game.offer.length + game.players.length, 35);
+  const sectors = [...game.sectorDeck, ...game.offer, ...game.players.map(({ sectors: [tile] }) => tile!.kind)];
+  assert.deepEqual(Object.fromEntries(RESOURCE_IDS.map((kind) => [kind, sectors.filter((tile) => tile === kind).length])),
+    { energy: 7, silicon: 9, helium3: 8, titanium: 6, crystals: 5 });
   assert.deepEqual(availableGoods(game.players, game.market, game.ships, game.supply?.goods),
-    { energy: 9, silicon: 9, helium3: 9, titanium: 6, crystals: 7 });
+    { energy: 8, silicon: 9, helium3: 9, titanium: 7, crystals: 7 });
   assert.deepEqual(game.ships.map(({ capacity }) => capacity), [4, 6]);
   assert.equal(game.roles.length, 7);
   for (const id of BUILDING_IDS) {
@@ -427,11 +429,27 @@ test("la Borsa paga il bonus e il Nodo Scambi permette i duplicati con uno slot 
   assert(!options(game).some((move) => move.kind === "sell" && move.resource === "silicon"));
   game.players[2]!.buildings[0]!.drones = 1;
   game = play(game, { kind: "sell", resource: "silicon" });
-  assert.equal(game.market.length, 4);
   assert.equal(game.players[2]!.credits, PLAYER_COUNT_RULES[3].initialCredits + 1);
-  assert.deepEqual(options(game), [{ kind: "pass" }]);
-  game = play(game, { kind: "pass" });
   assert.deepEqual(game.market, []);
+  assert.equal(game.phase, "roleSelection");
+  assert.equal(active(game).id, "p2");
+});
+
+test("un Mercato parziale conserva le merci e un salvataggio con il Mercato pieno chiude la fase", () => {
+  const initial = createGame(seats(3), 5);
+  initial.market = ["silicon", "helium3", "energy"];
+  const trading = play(initial, { kind: "chooseRole", role: "merchant" });
+  const partial = settle(trading);
+  assert.deepEqual(partial.market, initial.market);
+  assert.equal(partial.phase, "roleSelection");
+
+  trading.market.push("titanium");
+  const revision = trading.revision;
+  assert.equal(updateSavedGame(trading), true);
+  assert.equal(trading.revision, revision + 1);
+  assert.deepEqual(trading.market, []);
+  assert.equal(trading.phase, "roleSelection");
+  assert.equal(updateSavedGame(trading), false);
 });
 
 test("la riserva comune limita la produzione e può esaurire il bonus del Produttore", () => {

@@ -26,6 +26,22 @@ function move(rooms: HostedRooms, token: string, revision: number, move: GameMov
   return message(rooms, token, "move", { revision, move });
 }
 
+test("la riserva Deluxe si salva nella stanza e si applica solo a cinque giocatori", async (t) => {
+  const store = new SqliteRoomStore(":memory:");
+  t.after(() => store.close());
+  const rooms = new HostedRooms(store);
+  for (const [capacity, deluxePrestige, expectedReserve] of [[5, undefined, 122], [5, true, 126], [4, true, 100]] as const) {
+    const host = await frame(rooms, { action: "create", name: "Ada", capacity, deluxePrestige });
+    assert(host.token);
+    const reopened = new HostedRooms(store);
+    const synced = await frame(reopened, { action: "sync", token: host.token });
+    assert.equal(synced.state.deluxePrestige, capacity === 5 && deluxePrestige === true);
+    const started = await message(reopened, host.token, "start");
+    assert.deepEqual(started.reply, { ok: true });
+    assert.equal(started.state.prestigeReserve, expectedReserve);
+  }
+});
+
 test("due istanze condividono la partita, rifiutano mosse duplicate e riprendono da SQLite", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "astro-rooms-"));
   const database = join(directory, "rooms.sqlite");

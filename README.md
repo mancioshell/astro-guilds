@@ -21,12 +21,14 @@ Each guild has 12 spaces for Sectors and Mines and another 12 for Structures. Ea
 | 4 | 3 | 2 Silicon, 2 Energy | 75 | 100 | 5, 6, 7 |
 | 5 | 4 | 3 Silicon, 2 Energy | 95 | 122 | 6, 7, 8 |
 
+When creating a five-player room, you can select the Deluxe Prestige reserve of 126 points. The classic reserve of 122 points is the default.
+
 | Resource | Sectors at 2 | Goods at 2 | Sectors at 3–5 | Goods at 3–5 | Market price |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Energy | 8 | 9 | 10 | 10 | 0 |
+| Energy | 7 | 8 | 10 | 10 | 0 |
 | Silicon | 9 | 9 | 12 | 11 | 1 |
 | Helium-3 | 8 | 9 | 11 | 11 | 2 |
-| Titanium | 5 | 6 | 9 | 9 | 3 |
+| Titanium | 6 | 7 | 9 | 9 | 3 |
 | Crystals | 5 | 7 | 8 | 9 | 4 |
 
 Sector totals include the starting tiles. There are also 5 Mines at two players and 8 Mines at three to five players. The Structure supply contains 29 tiles at two players and 49 at three to five players. Each guild can build at most one copy of any Structure.
@@ -72,7 +74,7 @@ An active Research Lab can award Credits for variety. Producing two, three, four
 
 ### Trading, shipping, and storage
 
-- **Market.** Sell up to one unit on your turn. The market has four slots and normally accepts only distinct resource types. An active Trading Node permits duplicate types while a slot is open. If the market fills, all four goods return to the supply at the end of the phase. Otherwise the market keeps its contents. The price table shows base prices, and any extra Credits from the role or Structures can be accepted or waived separately.
+- **Market.** Sell up to one unit on your turn. The market has four slots and normally accepts only distinct resource types. An active Trading Node permits duplicate types while a slot is open. The fourth sale closes the phase immediately and returns all four goods to the supply. If each guild has had a turn and the market still has space, it keeps its contents. The price table shows base prices, and any extra Credits from the role or Structures can be accepted or waived separately.
 - **Shipping.** You must load if you can. Choose a resource type, then use a compatible Cargo ship that can load the most units of that type. Each ship carries a single type, and each type can occupy only one public ship. You earn 1 Prestige per unit shipped, plus any accepted bonuses. An active Spaceport Base can ship all your units of a chosen type privately once per Shipping phase. Turns continue until nobody can load anything else.
 - **Storage.** Keep as many complete resource types as your active Warehouses allow. You can keep one additional unit in basic storage when a different type remains. Excess goods return to the supply. Every guild can confirm storage as soon as it is ready. Full Cargo ships unload only after the last confirmation, and partial ships keep their cargo.
 

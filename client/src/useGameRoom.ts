@@ -150,7 +150,8 @@ export function useGameRoom() {
     if (token) void connect(() => gameTransport.resume(token), "restore");
   }, [connect]);
 
-  const create = (name: string, capacity: PlayerCount) => connect(() => gameTransport.create(name, capacity));
+  const create = (name: string, capacity: PlayerCount, deluxePrestige: boolean) =>
+    connect(() => gameTransport.create(name, capacity, deluxePrestige));
   const join = (name: string, code: string) => connect(() => gameTransport.join(name, code));
   const resume = (game: ActiveGameStatus) => connect(async () => {
     const seat = savedSeat(game);

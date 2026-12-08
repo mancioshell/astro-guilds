@@ -44,6 +44,7 @@ export interface GameView {
   colonyDrones: number;
   droneReserve: number;
   prestigeReserve: number;
+  deluxePrestige: boolean;
   minesRemaining: number;
   sectorDeckSize: number;
   discardedSectorCount: number;

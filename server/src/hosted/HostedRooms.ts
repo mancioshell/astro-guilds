@@ -38,6 +38,7 @@ interface RoomRecord {
   botAt: number | null;
   botPlan: BotPlan | null;
   opening?: OpeningSettings;
+  deluxePrestige?: boolean;
 }
 
 export class HostedGameError extends Error {
@@ -78,7 +79,7 @@ function online(seat: Seat, now: number): boolean {
 }
 
 function view(room: RoomRecord, now: number): unknown {
-  const state = new GameState({ hostId: room.hostId, capacity: room.capacity });
+  const state = new GameState({ hostId: room.hostId, capacity: room.capacity, deluxePrestige: room.deluxePrestige === true });
   state.openingMethod = room.opening?.method ?? "vote";
   state.openingNominee = room.opening?.method === "manual" ? room.opening.firstOfficerId : "";
   for (const seat of room.seats) state.players.push(new PlayerState({
@@ -125,6 +126,7 @@ export class HostedRooms {
       const room: RoomRecord = {
         id, version: 1, capacity: request.capacity, hostId: seat.id, seats: [seat], game: null,
         chat: [], nextChat: 1, botAt: null, botPlan: null,
+        deluxePrestige: request.capacity === 5 && request.deluxePrestige === true,
       };
       if (await this.store.compareAndSet(id, null, JSON.stringify(room))) return frame(room, seat, now, { token: `${id}:${secret}` });
     }
@@ -240,7 +242,7 @@ export class HostedRooms {
         const players = fillPlayerSeats(room.seats.map(({ id, name }) => ({ id, name, isBot: false })), room.capacity);
         const firstOfficerId = resolveFirstOfficer(players, request.payload, room.seats.map(({ openingVote }) => openingVote ?? ""), room.opening, randomInt);
         if (!firstOfficerId) return { ok: false, error: "invalidFirstOfficer" } satisfies RoomReply;
-        this.commit(room, createGame(players, randomBytes(4).readUInt32LE(), firstOfficerId), now);
+        this.commit(room, createGame(players, randomBytes(4).readUInt32LE(), firstOfficerId, room.deluxePrestige), now);
         return { ok: true } satisfies RoomReply;
       }
       case "suspend":

@@ -1,7 +1,7 @@
 import { ArrowRight, Bot, Check, ChevronRight, CircleHelp, Compass, Copy, Crown, Hexagon, History, Link, Orbit, Rocket, Satellite, Users, Zap } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { NAME_MAX_LENGTH, fillPlayerSeats, selectedFirstOfficer, type ActiveGameStatus, type OpeningMethod, type OpeningSettings } from "../../../shared/protocol.js";
-import type { PlayerCount } from "../../../shared/types.js";
+import { DELUXE_PRESTIGE_RESERVE, PLAYER_COUNT_RULES, type PlayerCount } from "../../../shared/types.js";
 import { PHASE_NAMES, type GameView } from "../gameView.js";
 import type { ActiveGamesState, ConnectionStatus } from "../useGameRoom.js";
 import { Brand, ProgressButton } from "./GameIcons.js";
@@ -43,7 +43,7 @@ interface LobbyProps {
   selfId: string;
   starting: boolean;
   voting: boolean;
-  onCreate: (name: string, capacity: PlayerCount) => void;
+  onCreate: (name: string, capacity: PlayerCount, deluxePrestige: boolean) => void;
   onJoin: (name: string, code: string) => void;
   onStart: () => void;
   onVote: (id: string) => void;
@@ -60,6 +60,7 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
   onCreate, onJoin, onStart, onVote, onOpening, onLeave, onRules, activeGames, onResume }: LobbyProps) {
   const [mode, setMode] = useState<"create" | "join">(invite ? "join" : "create");
   const [capacity, setCapacity] = useState<PlayerCount>(3);
+  const [deluxePrestige, setDeluxePrestige] = useState(false);
   const [name, setName] = useState("");
   const [code, setCode] = useState(invite);
   const busy = status === "connecting" || status === "reconnecting" || Boolean(roomCode && !view);
@@ -85,7 +86,7 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim() || busy) return;
-    if (mode === "create") onCreate(name.trim(), capacity);
+    if (mode === "create") onCreate(name.trim(), capacity, capacity === 5 && deluxePrestige);
     else if (code.trim()) onJoin(name.trim(), code.trim());
   }
 
@@ -130,6 +131,9 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
               {player && player.id === view.hostId && <Crown size={16} className="text-gold" aria-label="Organizzatore" />}
             </div>)}
           </div>
+          {view.capacity === 5 && <p className="inline-tip">Riserva iniziale di Prestigio · {view.deluxePrestige
+            ? `${DELUXE_PRESTIGE_RESERVE} (Deluxe)`
+            : `${PLAYER_COUNT_RULES[5].prestigeReserve} (classica)`}</p>}
           {error && <p className="error-note" role="alert">{error}</p>}
           {host ? <div>
             <label className="field-label" htmlFor="opening-method">Come scegliere il Primo Ufficiale</label>
@@ -182,6 +186,14 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
               <small>I posti liberi verranno occupati da bot all’avvio.</small>
             </fieldset> : <div><label className="field-label" htmlFor="room-code">Codice stanza</label>
               <input autoComplete="off" autoCapitalize="none" spellCheck={false} id="room-code" value={code} onChange={(event) => setCode(event.currentTarget.value)} placeholder="Incolla il codice" required maxLength={80} disabled={busy} /></div>}
+            {mode === "create" && capacity === 5 && <div>
+              <label className="field-label" htmlFor="prestige-reserve">Riserva iniziale di Prestigio</label>
+              <select id="prestige-reserve" value={deluxePrestige ? "deluxe" : "classic"}
+                onChange={(event) => setDeluxePrestige(event.currentTarget.value === "deluxe")} disabled={busy}>
+                <option value="classic">Classica · {PLAYER_COUNT_RULES[5].prestigeReserve} punti</option>
+                <option value="deluxe">Deluxe · {DELUXE_PRESTIGE_RESERVE} punti</option>
+              </select>
+            </div>}
             {error && <p className="error-note" role="alert">{error}</p>}
             <button className="button primary full" disabled={busy} type="submit">
               {busy ? <ProgressButton label={status === "reconnecting" ? "Riconnessione" : "Connessione"} /> : <>

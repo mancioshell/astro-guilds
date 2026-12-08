@@ -10,6 +10,7 @@ export const ACTIVE_GAMES_BATCH_SIZE = 24;
 export interface JoinOptions {
   name: string;
   capacity?: PlayerCount;
+  deluxePrestige?: boolean;
 }
 
 export interface StartOptions {

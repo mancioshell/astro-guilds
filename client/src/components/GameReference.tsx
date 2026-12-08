@@ -101,7 +101,7 @@ export function MarketReference({ onClose }: { onClose: () => void }) {
           <li>Privilegio del Mercante <strong>+1 Credito</strong></li>
           {merchantBonuses.map(({ name, effect }) => <li key={name}>{name} con Drone <strong>+{effect.credits} {effect.credits === 1 ? "Credito" : "Crediti"}</strong></li>)}
         </ul>
-        <p>Durante la fase Mercante puoi vendere un’unità, anche di Energia a prezzo base zero. Il Nodo Scambi attivo consente di vendere un tipo già presente. Il mercato si svuota a fine fase quando occupa tutti i {MARKET_CAPACITY} slot.</p>
+        <p>Durante la fase Mercante puoi vendere un’unità, anche di Energia a prezzo base zero. Il Nodo Scambi attivo consente di vendere un tipo già presente. Appena tutti i {MARKET_CAPACITY} slot sono occupati, il Mercato si svuota e la fase termina. Se resta spazio, le merci rimangono per la fase successiva.</p>
       </section>
     </div>
   </Modal>;

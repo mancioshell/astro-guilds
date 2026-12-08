@@ -1,6 +1,6 @@
 import { BUILDING_IDS, BUILDINGS, activeMineCount, availableBuildingSlots, buildingPrice, customsPrestige, getBuildingStock, getOccupiedBuildingSlots, payoutAmount, payoutBonuses, planBuildingArrangement, researchCredits, validBuildingArrangement, type BuildingEffect, type BuildingId } from "../../../shared/buildings.js";
 import {
-  BOARD_SLOTS, DUEL_SUPPLY, MARKET_CAPACITY, MARKET_VALUES, PLAYER_COUNT_RULES,
+  BOARD_SLOTS, DELUXE_PRESTIGE_RESERVE, DUEL_SUPPLY, MARKET_CAPACITY, MARKET_VALUES, PLAYER_COUNT_RULES,
   RESOURCE_IDS, RESOURCE_NAMES, ROLE_NAMES, SECTOR_SUPPLY, availableGoods, emptyInventory, isPlayerCount,
   type CargoShip, type DroneLocation, type EndReason, type FinalResult, type GameEvent,
   type GameMotion, type GameMotionDetails, type GameMove, type GamePhase, type Inventory, type MoveError, type PlayerBoard, type PlayerCount, type PlayerSetup,
@@ -84,7 +84,7 @@ function refillOffer(game: GamePosition): void {
   }
 }
 
-export function createGame(seats: readonly PlayerSetup[], seed: number, firstOfficerId = seats[0]?.id): GamePosition {
+export function createGame(seats: readonly PlayerSetup[], seed: number, firstOfficerId = seats[0]?.id, deluxePrestige = false): GamePosition {
   const count = seats.length;
   if (!isPlayerCount(count)) throw new RangeError("Astro Guilds richiede da 2 a 5 giocatori.");
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
@@ -119,7 +119,8 @@ export function createGame(seats: readonly PlayerSetup[], seed: number, firstOff
     roleOwnerSeat: null, activeRole: null, pendingRole: null, rolePicks: 0, phaseTurns: 0,
     roles: rules.roles.map((id) => ({ id, credits: 0, chosenBy: null })),
     sectorDeck, sectorShuffleSeed, discardedSectors: [], offer: [], explorerDrewExtra: false, minesRemaining: remaining.mine,
-    droneReserve: rules.droneReserve, prestigeReserve: rules.prestigeReserve, colonyDrones: count,
+    droneReserve: rules.droneReserve, colonyDrones: count,
+    prestigeReserve: count === 5 && deluxePrestige ? DELUXE_PRESTIGE_RESERVE : rules.prestigeReserve,
     buildingStock: Object.assign(
       Object.fromEntries(BUILDING_IDS.map((id) => [id, getBuildingStock(id, count)])) as Record<BuildingId, number>,
       { developmentModule: 0 },
@@ -514,7 +515,8 @@ function unloadFullShips(game: GamePosition): void {
 
 function completeAction(game: GamePosition): void {
   if (game.phase === "explore") game.explorerDrewExtra = false;
-  if (advancePhasePlayer(game)) return;
+  const marketFull = game.phase === "trade" && game.market.length === MARKET_CAPACITY;
+  if (!marketFull && advancePhasePlayer(game)) return;
   switch (game.phase) {
     case "explore":
       game.discardedSectors.push(...game.offer);
@@ -525,7 +527,7 @@ function completeAction(game: GamePosition): void {
       refillColonyShip(game);
       break;
     case "trade":
-      if (game.market.length === MARKET_CAPACITY) {
+      if (marketFull) {
         game.market = [];
         logEvent(game, "Il Mercato Galattico si svuota.");
       }
@@ -666,8 +668,10 @@ export function updateSavedGame(game: GamePosition): boolean {
   }
   const legacyExploration = game.sectorShuffleSeed === undefined;
   const activeWarehouseSeat = game.phase === "warehouse" && !game.warehouseTurns ? game.activeSeat : null;
-  if (!legacyExploration && missingBuildings.length === 0 && !adjustedStaff && activeWarehouseSeat === null) return false;
+  const fullMarket = game.phase === "trade" && game.market.length === MARKET_CAPACITY;
+  if (!legacyExploration && missingBuildings.length === 0 && !adjustedStaff && activeWarehouseSeat === null && !fullMarket) return false;
   game.revision++;
+  if (fullMarket) completeAction(game);
   if (activeWarehouseSeat !== null) {
     game.warehouseTurns = Object.fromEntries(Array.from({ length: game.players.length - game.phaseTurns }, (_, offset) =>
       [game.players[(activeWarehouseSeat + offset) % game.players.length]!.id, game.revision]));

@@ -336,7 +336,8 @@ export default function App({ invite }: { invite: string }) {
         onSuspend={() => void connection.suspend()} suspending={connection.suspending} />
       : <Lobby invite={invite} status={connection.status} error={connection.error}
         {...(room ? { roomCode: room.roomId } : {})} view={game} selfId={room?.sessionId ?? ""} starting={starting} voting={voting}
-        onCreate={(name, capacity) => void connection.create(name, capacity)} onJoin={(name, code) => void connection.join(name, code)}
+        onCreate={(name, capacity, deluxePrestige) => void connection.create(name, capacity, deluxePrestige)}
+        onJoin={(name, code) => void connection.join(name, code)}
         onStart={() => void start()} onVote={(id) => void setOpening(id)} onOpening={(settings) => void setOpening(settings)}
         onLeave={connection.leave} onRules={onRules}
         activeGames={connection.activeGames} onResume={(match) => void connection.resume(match)} />}

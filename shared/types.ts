@@ -49,9 +49,11 @@ export const SECTOR_SUPPLY = {
 } as const satisfies Record<SectorKind, number>;
 
 export const DUEL_SUPPLY = {
-  goods: { energy: 9, silicon: 9, helium3: 9, titanium: 6, crystals: 7 },
-  sectors: { energy: 8, silicon: 9, helium3: 8, titanium: 5, crystals: 5, mine: 5 },
+  goods: { energy: 8, silicon: 9, helium3: 9, titanium: 7, crystals: 7 },
+  sectors: { energy: 7, silicon: 9, helium3: 8, titanium: 6, crystals: 5, mine: 5 },
 } as const satisfies { goods: Inventory; sectors: Record<SectorKind, number> };
+
+export const DELUXE_PRESTIGE_RESERVE = 126;
 
 export const BOARD_COLUMNS = 4;
 export const BOARD_ROWS = 3;

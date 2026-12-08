@@ -166,9 +166,10 @@ class HttpConnection implements GameConnection {
 }
 
 export const gameTransport = {
-  async create(name: string, capacity: PlayerCount): Promise<GameConnection> {
-    if (endpoint) return fromColyseus(await client().create<GameState>(ROOM_TYPE, { name, capacity }, GameState));
-    return new HttpConnection(await post<HostedFrame>({ action: "create", name, capacity }));
+  async create(name: string, capacity: PlayerCount, deluxePrestige: boolean): Promise<GameConnection> {
+    const options = { name, capacity, deluxePrestige };
+    if (endpoint) return fromColyseus(await client().create<GameState>(ROOM_TYPE, options, GameState));
+    return new HttpConnection(await post<HostedFrame>({ action: "create", ...options }));
   },
   async join(name: string, roomId: string): Promise<GameConnection> {
     if (endpoint) return fromColyseus(await client().joinById<GameState>(roomId, { name }, GameState));

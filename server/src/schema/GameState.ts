@@ -132,6 +132,7 @@ export const GameState = schema({
   openingMethod: t.string<OpeningMethod>().default("vote"),
   openingNominee: t.string().default(""),
   productionOutput: GoodsState,
+  deluxePrestige: t.boolean().default(false),
 }, "GameState");
 export type GameState = SchemaType<typeof GameState>;
 
