@@ -208,7 +208,7 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
                 <option value="simultaneous">Simultanea</option>
                 <option value="ordered">In ordine di turno</option>
               </select>
-              <small id="recruitment-order-rules">Vale per ogni fase Reclutatore. In ordine di turno, inizia il Reclutatore.</small>
+              <small id="recruitment-order-rules" className="mt-2 block">Vale per ogni fase Reclutatore. In ordine di turno, inizia il Reclutatore.</small>
             </div>}
             {mode === "create" && <div>
               <label className="choice-toggle">
