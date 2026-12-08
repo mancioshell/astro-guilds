@@ -1,4 +1,4 @@
-import { Building2, Coins, Cpu, RotateCcw, Trophy } from "lucide-react";
+import { Building2, Coins, RotateCcw, Trophy } from "lucide-react";
 import { useState } from "react";
 import { BUILDING_IDS, BUILDINGS, activeMineCount, buildingPrice, type BuildingId } from "../../../shared/buildings.js";
 import type { GameMove } from "../../../shared/types.js";
@@ -12,20 +12,17 @@ interface BuildingShopProps {
   stock: Partial<Record<BuildingId, number>>;
   choices: readonly Construction[];
   selected: BuildingId | null;
-  staffed: boolean;
   privilege: boolean;
   balancedGame: boolean;
   waiveBonus: boolean;
   mineDiscount: number | undefined;
   onSelect: (id: BuildingId) => void;
-  onStaff: (value: boolean) => void;
 }
 
-export function BuildingShop({ player, stock, choices, selected, staffed, privilege, balancedGame, waiveBonus, mineDiscount, onSelect, onStaff }: BuildingShopProps) {
+export function BuildingShop({ player, stock, choices, selected, privilege, balancedGame, waiveBonus, mineDiscount, onSelect }: BuildingShopProps) {
   const [catalog, setCatalog] = useState(false);
   const legal = new Set(choices.map(({ building }) => building));
   const mines = activeMineCount(player);
-  const canStaff = selected !== null && choices.some((move) => move.building === selected && move.staff);
   const visible = catalog ? BUILDING_IDS : BUILDING_IDS.filter((id) => legal.has(id));
 
   return <div className="space-y-3">
@@ -54,7 +51,5 @@ export function BuildingShop({ player, stock, choices, selected, staffed, privil
         ? "Scegli uno slot evidenziato nella griglia Strutture."
         : "Ridisponi le Strutture per liberare due slot adiacenti."}
     </div>}
-    {canStaff && <label className="choice-toggle"><input type="checkbox" checked={staffed} onChange={(event) => onStaff(event.currentTarget.checked)} />
-      <Cpu size={15} aria-hidden="true" /><span>Assegna subito un Drone</span></label>}
   </div>;
 }

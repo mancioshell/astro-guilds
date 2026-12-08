@@ -80,7 +80,8 @@ function GameScreen({ room, game, connected, error, onError, onRules, onLeave, o
   const actionRevision = simultaneous ? simultaneousTurn : game.revision;
   const scope = `${game.round}/${game.rolePicks}/${game.phase}/${simultaneous ? self.id : game.activePlayerId}`;
   const [inspected, setInspected] = useState<{ scope: string; id: string }>();
-  const [selection, setSelection] = useState<{ scope: string; placement: Placement; staff: boolean; waiveBonus?: boolean; mineDiscount: number | undefined }>();
+  const [selection, setSelection] = useState<{ scope: string; placement: Placement; waiveBonus?: boolean; mineDiscount: number | undefined }>();
+  const [staffing, setStaffing] = useState<{ scope: string; enabled: boolean }>();
   const [drone, setDrone] = useState<{ scope: string; from: DroneLocation }>();
   const [warehouse, setWarehouse] = useState<string>();
   const [leavePrompt, setLeavePrompt] = useState(false);
@@ -94,12 +95,13 @@ function GameScreen({ room, game, connected, error, onError, onRules, onLeave, o
   const boardPlayer = (inspected?.scope === scope && game.players.find(({ id }) => id === inspected.id)) || self;
   const currentSelection = selection?.scope === scope ? selection : undefined;
   const placement = currentSelection?.placement ?? null;
-  const staff = currentSelection?.staff ?? false;
   const waiveEngineeringBonus = currentSelection?.waiveBonus ?? false;
   const mineDiscount = currentSelection?.mineDiscount;
   const droneSource = drone?.scope === scope ? drone.from : null;
   const actionReady = connected && !suspending && myTurn && pending !== actionRevision && turnOptions?.revision === actionRevision;
   const choices = actionReady ? turnOptions.moves : [];
+  const canStaff = choices.some((move) => "staff" in move && move.staff);
+  const staff = canStaff && (staffing?.scope !== scope || staffing.enabled);
 
   useEffect(() => {
     if (!connected || finished) return;
@@ -165,7 +167,7 @@ function GameScreen({ room, game, connected, error, onError, onRules, onLeave, o
   }
 
   function choosePlacement(next: Placement) {
-    setSelection({ scope, placement: next, staff: false, mineDiscount: undefined });
+    setSelection({ scope, placement: next, mineDiscount: undefined });
     setInspected({ scope, id: self.id });
   }
 
@@ -245,9 +247,9 @@ function GameScreen({ room, game, connected, error, onError, onRules, onLeave, o
 
       <aside className="arena-right stack">
         {!finished && <TurnConsole game={game} self={self} choices={choices} motions={motions} turn={myTurn} syncing={myTurn && !actionReady}
-          placement={placement} staff={staff} waiveEngineeringBonus={waiveEngineeringBonus} mineDiscount={mineDiscount}
+          placement={placement} canStaff={canStaff} staff={staff} waiveEngineeringBonus={waiveEngineeringBonus} mineDiscount={mineDiscount}
           droneSource={droneSource} onPlacement={choosePlacement}
-          onStaff={(value) => { if (currentSelection) setSelection({ ...currentSelection, staff: value }); }}
+          onStaff={(enabled) => setStaffing({ scope, enabled })}
           onWaiveEngineeringBonus={(value) => { if (currentSelection) setSelection({ ...currentSelection, waiveBonus: value }); }}
           onMineDiscount={(value) => { if (currentSelection) setSelection({ ...currentSelection, mineDiscount: value }); }}
           onMove={play} onWarehouse={() => setWarehouse(scope)} />}

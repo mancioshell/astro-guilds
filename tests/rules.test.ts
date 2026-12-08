@@ -172,6 +172,27 @@ test("costo del Centro Logistico, produzione di Cristalli e compatibilità della
   assert.equal(game.revision, 2);
 });
 
+test("ogni impianto produttivo richiede Droni sia nei Settori sia nella Struttura", () => {
+  for (const [id, resource, workers] of [
+    ["smallSiliconRefinery", "silicon", 1],
+    ["largeSiliconRefinery", "silicon", 3],
+    ["smallHeliumExtractor", "helium3", 1],
+    ["largeHeliumExtractor", "helium3", 3],
+    ["titaniumFoundry", "titanium", 3],
+    ["crystalSynthesizer", "crystals", 2],
+  ] as const) {
+    const game = createGame(seats(2), 21);
+    const player = active(game);
+    player.sectors = Array.from({ length: workers + 1 }, (_, slot) => ({ slot, kind: resource, drones: 1 }));
+    player.buildings = [{ id, slot: 0, drones: 0 }];
+    assert.equal(getProduction(player)[resource], 0, id);
+    player.buildings[0]!.drones = workers;
+    assert.equal(getProduction(player)[resource], workers, id);
+    player.sectors.slice(1).forEach((tile) => { tile.drones = 0; });
+    assert.equal(getProduction(player)[resource], 1, id);
+  }
+});
+
 test("i Droni occupano i posti disponibili prima della conferma", () => {
   let game = createGame(seats(2), 21);
   game.players[0]!.buildings.push({ id: "tradeModule", slot: 0, drones: 0 });
@@ -588,9 +609,11 @@ test("il Cantiere permette una sola tessera coperta e l’offerta è visibile fr
 
 test("Cantiere, Stazione Geologica e Avamposto offrono azioni indipendenti", () => {
   let game = createGame(seats(3), 7);
+  game.players[0]!.buildings.push({ id: "scoutingOutpost", slot: 0, drones: 0 });
   game.players[1]!.buildings.push({ id: "shipyard", slot: 0, drones: 1 }, { id: "scoutingOutpost", slot: 1, drones: 1 });
   game.players[2]!.buildings.push({ id: "geologicalStation", slot: 0, drones: 1 }, { id: "scoutingOutpost", slot: 1, drones: 1 });
   game = play(game, { kind: "chooseRole", role: "explorer" });
+  assert(!options(game).some((move) => "staff" in move && move.staff));
   game = play(game, { kind: "pass" });
   assert.equal(active(game).id, "p1");
   assert(!options(game).some(({ kind }) => kind === "exploreMine"));
@@ -602,6 +625,10 @@ test("Cantiere, Stazione Geologica e Avamposto offrono azioni indipendenti", () 
 
   const reserve = game.droneReserve;
   const ship = game.colonyDrones;
+  const declined = play(game, { kind: "exploreOffer", index: 0, slot: 2 });
+  assert.equal(declined.players[1]!.sectors.at(-1)?.drones, 0);
+  assert.equal(declined.droneReserve, reserve);
+  assert.equal(declined.colonyDrones, ship);
   game = play(game, { kind: "exploreOffer", index: 0, slot: 2, staff: true });
   assert.equal(game.players[1]!.sectors.at(-1)?.drones, 1);
   assert.equal(game.droneReserve, reserve - 1);
@@ -727,6 +754,21 @@ test("il Monumento conta le Strutture non produttive e il Consiglio conta anche 
   assert.equal(calculateFinalResults(game)[0]!.bonusPrestige, 6);
   player.buildings[0]!.drones = 0;
   assert.equal(calculateFinalResults(game)[0]!.bonusPrestige, 3);
+});
+
+test("Accademia e Fortezza applicano i bonus finali solo quando sono attive", () => {
+  const game = createGame(seats(2), 17);
+  const player = active(game);
+  player.prestige = 11;
+  player.parkingDrones = 4;
+  player.buildings.push({ id: "technologyAcademy", slot: 0, drones: 1 }, { id: "mercenaryFortress", slot: 2, drones: 1 });
+  assert.equal(calculateFinalResults(game)[0]!.bonusPrestige, 4);
+  player.parkingDrones++;
+  player.buildings[1]!.drones = 0;
+  assert.equal(calculateFinalResults(game)[0]!.bonusPrestige, 2);
+  player.buildings[0]!.drones = 0;
+  player.buildings[1]!.drones = 1;
+  assert.equal(calculateFinalResults(game)[0]!.bonusPrestige, 2);
 });
 test("la Dogana Centrale attiva assegna da quattro a sette VP e lo stato pubblico oscura i totali", () => {
   const game = createGame(seats(2), 17);

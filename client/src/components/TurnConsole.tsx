@@ -26,6 +26,7 @@ interface TurnConsoleProps {
   turn: boolean;
   syncing: boolean;
   placement: Placement | null;
+  canStaff: boolean;
   staff: boolean;
   waiveEngineeringBonus: boolean;
   mineDiscount: number | undefined;
@@ -50,7 +51,7 @@ export function Market({ view }: { view: GameView }) {
   </div>;
 }
 
-export function TurnConsole({ game, self, choices, motions, turn, syncing, placement, staff, waiveEngineeringBonus, mineDiscount,
+export function TurnConsole({ game, self, choices, motions, turn, syncing, placement, canStaff, staff, waiveEngineeringBonus, mineDiscount,
   droneSource, onPlacement, onStaff, onWaiveEngineeringBonus, onMineDiscount, onMove, onWarehouse }: TurnConsoleProps) {
   const [draft, setDraft] = useState<{ scope: string; moves: Extract<GameMove, { kind: "build" }>[] }>();
   const [waived, setWaived] = useState<{ revision: number; bonuses: PayoutBonusId[] }>();
@@ -64,7 +65,20 @@ export function TurnConsole({ game, self, choices, motions, turn, syncing, place
   const roleChoices = new Set(choices.filter((choice) => choice.kind === "chooseRole").map(({ role }) => role));
   const pendingRole = turn ? game.roles.find(({ id }) => id === game.pendingRole) : undefined;
   const canWaiveRoleBonus = choices.some((move) => move.kind === "confirmRole" && move.waiveBonus);
-  const canStaffSector = choices.some((move) => matchesSectorPlacement(move, placement) && move.kind !== "exploreDeck" && move.staff);
+  const staffingId = game.phase === "explore" ? "scoutingOutpost" : game.phase === "build" ? "logisticsCenter" : null;
+  const staffingTile = staffingId && self.buildings.find(({ id }) => id === staffingId);
+  const staffingControl = !syncing && staffingTile && (canStaff ? <div className="inline-tip flex-col">
+    <strong>{BUILDINGS[staffingTile.id].name}</strong>
+    <label className="choice-toggle">
+      <input type="checkbox" checked={staff} onChange={(event) => onStaff(event.currentTarget.checked)} />
+      <span>Assegna subito un Drone {game.droneReserve > 0 ? "dalla riserva" : "dalla Nave Coloniale"}</span>
+    </label>
+    {game.phase === "explore" && <small>Il bonus si applica al Settore scoperto o alla Miniera che piazzi.</small>}
+  </div> : staffingTile.drones === 0 ? <p className="empty-note">
+    Per attivare {BUILDINGS[staffingTile.id].name}, assegna un Drone alla Struttura durante il Reclutamento.
+  </p> : game.droneReserve + game.colonyDrones === 0 ? <p className="empty-note">
+    {BUILDINGS[staffingTile.id].name} attivo. Riserva e Nave Coloniale sono vuote.
+  </p> : null);
   const constructionChoices = choices.filter((move) => move.kind === "build");
   const selectedConstruction = constructionChoices.filter((move) => placement?.kind === "build" && move.building === placement.building);
   const canWaiveEngineeringBonus = selectedConstruction.some((move) => move.waiveBonus && move.mineDiscount === mineDiscount);
@@ -131,6 +145,7 @@ export function TurnConsole({ game, self, choices, motions, turn, syncing, place
 
     {turn && game.phase === "explore" && <div className="phase-content">
       <p className="phase-instruction">Scegli una tessera, poi uno slot libero nella griglia Settori.</p>
+      {staffingControl}
       <div className="choice-list">
         {game.offer.map((resource, index) => <button key={index} className="list-choice" type="button"
           disabled={!choices.some((choice) => choice.kind === "exploreOffer" && choice.index === index)}
@@ -138,26 +153,25 @@ export function TurnConsole({ game, self, choices, motions, turn, syncing, place
           <ResourceIcon resource={resource} /><span>{RESOURCE_NAMES[resource]}</span><ChevronRight size={17} aria-hidden="true" />
         </button>)}
         {has("exploreMine") && <button className="list-choice" type="button" aria-pressed={placement?.kind === "exploreMine"} onClick={() => onPlacement({ kind: "exploreMine" })}>
-          <ResourceIcon resource="mine" /><span>Miniera</span><small>{game.minesRemaining} rimaste</small>
+          <ResourceIcon resource="mine" /><span>Miniera</span>
+          <small>{!roleOwner && "Stazione Geologica · "}{game.minesRemaining} rimaste</small>
         </button>}
         {has("exploreDeck") && <button className="list-choice" type="button" aria-pressed={placement?.kind === "exploreDeck"} onClick={() => onPlacement({ kind: "exploreDeck" })}>
-          <Layers3 size={17} aria-hidden="true" /><span>Settore coperto extra</span><small>{game.sectorDeckSize + game.discardedSectorCount} tessere tra mazzo e scarti</small>
+          <Layers3 size={17} aria-hidden="true" /><span>Settore coperto extra</span>
+          <small>Cantiere Navale · {game.sectorDeckSize + game.discardedSectorCount} tessere</small>
         </button>}
       </div>
-      {canStaffSector && <label className="choice-toggle">
-        <input type="checkbox" checked={staff} onChange={(event) => onStaff(event.currentTarget.checked)} />
-        <Bot size={15} aria-hidden="true" /><span>Assegna subito un Drone {game.droneReserve > 0 ? "dalla riserva" : "dalla Nave Coloniale"}</span>
-      </label>}
       {placement && <a className="inline-tip" href="#board-heading"><ArrowDown size={16} aria-hidden="true" /> Vai alla plancia</a>}
       {choices.length === 1 && has("pass") && <p className="empty-note">Nessuna tessera piazzabile.</p>}
     </div>}
 
     {turn && game.phase === "build" && <div className="phase-content">
       <p className="phase-instruction">Scegli una Struttura, poi lo slot in cui costruirla.</p>
+      {staffingControl}
       <BuildingShop player={self} stock={game.buildingStock} choices={constructionChoices} balancedGame={game.balancedGame}
-        selected={placement?.kind === "build" ? placement.building : null} staffed={staff} privilege={game.roleOwnerId === self.id}
+        selected={placement?.kind === "build" ? placement.building : null} privilege={game.roleOwnerId === self.id}
         waiveBonus={waiveEngineeringBonus} mineDiscount={mineDiscount}
-        onSelect={(building) => onPlacement({ kind: "build", building })} onStaff={onStaff} />
+        onSelect={(building) => onPlacement({ kind: "build", building })} />
       {mineOptions.length > 1 && <div>
         <label className="field-label" htmlFor="mine-discount">Sconto delle Miniere</label>
         <select id="mine-discount" value={mineDiscount ?? ""} onChange={(event) => {

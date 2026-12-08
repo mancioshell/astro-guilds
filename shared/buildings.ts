@@ -79,7 +79,7 @@ export const BUILDINGS = {
   },
   scoutingOutpost: {
     name: "Avamposto di Ricognizione", tier: 2, cost: 4, mineLevel: 2, maxDrones: 1, prestige: 2, slots: 1,
-    description: "Puoi assegnare subito un Drone al Settore o alla Miniera della scelta normale. Usa prima la riserva, poi la Nave Coloniale.", effect: { kind: "staffExploration" },
+    description: "Durante l’Esplorazione puoi assegnare subito un Drone al Settore scoperto o alla Miniera che piazzi. Usa prima la riserva, poi la Nave Coloniale.", effect: { kind: "staffExploration" },
   },
   galacticExchange: {
     name: "Borsa Galattica", tier: 3, cost: 5, mineLevel: 2, maxDrones: 1, prestige: 2, slots: 1,
@@ -111,7 +111,7 @@ export const BUILDINGS = {
   },
   technologyAcademy: {
     name: "Accademia Tecnologica", tier: 4, cost: 10, mineLevel: 4, maxDrones: 1, prestige: 4, slots: 2,
-    description: "A fine partita ottieni un Punto Prestigio ogni tre Droni sulla tua plancia.", effect: { kind: "scoreDrones" },
+    description: "A fine partita ottieni un Punto Prestigio ogni tre Droni sulla tua plancia, inclusi quelli in parcheggio.", effect: { kind: "scoreDrones" },
   },
   guildCouncil: {
     name: "Consiglio di Gilda", tier: 4, cost: 10, mineLevel: 4, maxDrones: 1, prestige: 4, slots: 2,
@@ -123,7 +123,7 @@ export const BUILDINGS = {
   },
   mercenaryFortress: {
     name: "Fortezza Mercenaria", tier: 4, cost: 10, mineLevel: 4, maxDrones: 1, prestige: 4, slots: 2,
-    description: "A fine partita ottieni un Punto Prestigio ogni quattro Punti Prestigio accumulati durante la partita.", effect: { kind: "scoreShipping" },
+    description: "A fine partita ottieni un Punto Prestigio ogni quattro Punti Prestigio ottenuti con le spedizioni.", effect: { kind: "scoreShipping" },
   },
   centralCustoms: {
     name: "Dogana Centrale", tier: 4, cost: 10, mineLevel: 4, maxDrones: 1, prestige: 4, slots: 2,
