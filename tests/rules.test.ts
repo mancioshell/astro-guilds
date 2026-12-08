@@ -785,6 +785,21 @@ function checkPieces(game: GamePosition): void {
   assert.equal(drones, PLAYER_COUNT_RULES[game.playerCount].droneReserve + game.playerCount);
 }
 
+test("il bot sceglie il Cargo che limita la spedizione avversaria a parità di carico proprio", () => {
+  let game = createGame(seats(2), 21);
+  game.players[0]!.goods.energy = 2;
+  game.players[1]!.goods.titanium = 6;
+  game = play(game, { kind: "chooseRole", role: "commander" });
+  const snapshot = structuredClone(game);
+  const bot = new BotAI();
+  assert.deepEqual(bot.chooseMove(game, "p0"), { kind: "loadCargo", resource: "energy", shipId: 1 });
+  assert.deepEqual(game, snapshot);
+
+  game.players[1]!.prestige = 12;
+  game.sectorDeck.reverse();
+  assert.deepEqual(rankBotMoves(game, "p0"), rankBotMoves(snapshot, "p0"));
+});
+
 test("i bot completano 16 partite da due a cinque e Colyseus replica gli aggiornamenti", () => {
   for (const count of [2, 3, 4, 5] as const) {
     for (let seed = 0; seed < 4; seed++) {
