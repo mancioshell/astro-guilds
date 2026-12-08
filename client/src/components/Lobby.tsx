@@ -155,10 +155,12 @@ export function Lobby({ invite, status, error, roomCode, view, selfId, starting,
               <option value="">Nessuna preferenza</option>
               {starters.map(({ id, name, isBot }) => <option key={id} value={id}>{name}{isBot ? " (bot)" : ""}</option>)}
             </select>
-            <p className="inline-tip" role="status">{tally
-              ? `Voti · ${tally}. In testa ${leader?.name}.`
-              : `In assenza di voti inizia ${leader?.name ?? "il primo posto"}.`}</p>
-            <small>A parità di voti vale l’ordine dei posti in sala.</small>
+            <div className="mt-2 grid gap-2">
+              <p className="inline-tip" role="status">{tally
+                ? `Voti · ${tally}. In testa ${leader?.name}.`
+                : `In assenza di voti inizia ${leader?.name ?? "il primo posto"}.`}</p>
+              <small>A parità di voti vale l’ordine dei posti in sala.</small>
+            </div>
           </div>}
           {method === "random" && <p className="inline-tip">Il Primo Ufficiale sarà sorteggiato all’avvio.</p>}
           {method === "manual" && (host ? <div>
