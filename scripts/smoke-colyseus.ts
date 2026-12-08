@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 import { connectRelay } from "../client/src/colyseusRelay.js";
-import type { HostedFrame, HostedRelayReply, RoomReply } from "../shared/protocol.js";
+import { RELAY_PATH, type HostedFrame, type HostedRelayReply, type RoomReply } from "../shared/protocol.js";
 
 type SmokeState = { phase: string; pendingRole: string; revision: number };
 type Relay = Awaited<ReturnType<typeof connectRelay>>;
@@ -97,7 +98,20 @@ export async function verifyColyseus(origin: string, secondOrigin = origin): Pro
   }
 }
 
+async function waitForProduction(origin: string, deploymentId: string): Promise<void> {
+  const endpoint = new URL(RELAY_PATH, origin);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const response = await fetch(endpoint, { cache: "no-store", signal: AbortSignal.timeout(4000) }).catch(() => undefined);
+    if (response?.status === 426 && response.headers.get("x-astro-deployment") === deploymentId) return;
+    await delay(3000);
+  }
+  throw new Error("The production alias did not reach the new Colyseus deployment in time.");
+}
+
 if (process.env.ASTRO_DEPLOYMENT_URL) {
+  if (process.env.ASTRO_DEPLOYMENT_ID) {
+    await waitForProduction(process.env.ASTRO_DEPLOYMENT_URL, process.env.ASTRO_DEPLOYMENT_ID);
+  }
   await verifyColyseus(process.env.ASTRO_DEPLOYMENT_URL);
   console.log("Verified Colyseus multiplayer, reconnect and saved games on Vercel.");
 }

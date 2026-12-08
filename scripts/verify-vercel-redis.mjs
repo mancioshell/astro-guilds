@@ -32,6 +32,9 @@ try {
   if (project.resourceConfig?.fluid === false) {
     throw new Error("Enable Fluid Compute in the Vercel project's Functions settings to deploy Colyseus WebSockets.");
   }
+  if (project.autoExposeSystemEnvs === false) {
+    throw new Error("Enable System Environment Variables in Vercel so production checks can identify the deployed version.");
+  }
   const envUrl = new URL(`https://api.vercel.com/v10/projects/${project.id}/env`);
   if (project.accountId.startsWith("team_")) envUrl.searchParams.set("teamId", project.accountId);
   const { envs } = await readVercel(envUrl, token, "project environment");
@@ -45,6 +48,8 @@ try {
     throw new Error("Connect Upstash Redis to the Vercel Production environment before deploying.");
   }
   if (process.env.GITHUB_ENV) {
+    console.log(`::add-mask::${project.id}`);
+    console.log(`::add-mask::${project.accountId}`);
     appendFileSync(process.env.GITHUB_ENV, `VERCEL_PROJECT_ID=${project.id}\nVERCEL_ORG_ID=${project.accountId}\n`);
   }
   console.log("Found the linked Redis credentials in Vercel Production.");

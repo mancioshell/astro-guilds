@@ -121,7 +121,7 @@ Run `npm run dev:colyseus` to start the standalone server for local play. Set `N
 
 ## Deploy to Vercel
 
-Use the **Next.js** preset and enable **Fluid Compute** in your Vercel project settings. Run `vercel link` from your checkout to obtain `orgId` and `projectId` in the local `.vercel/project.json` file.
+Use the **Next.js** preset and enable **Fluid Compute** and **System Environment Variables** in your Vercel project settings. Run `vercel link` from your checkout to obtain `orgId` and `projectId` in the local `.vercel/project.json` file.
 
 Link **Upstash for Redis** to the Vercel project in **Production**. Verify that Vercel shows either both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or both `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Use a read/write token and keep the same Redis database across deployments so saved games remain available.
 

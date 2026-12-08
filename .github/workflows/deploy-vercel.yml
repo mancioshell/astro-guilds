@@ -62,10 +62,12 @@ jobs:
             exit 1
           fi
           deployment_url="$(jq -er '(.deployment // .) | select(.readyState == "READY") | (.productionUrl // .url) | select(type == "string" and startswith("https://"))' "$deployment")"
-          printf 'url=%s\n' "$deployment_url" >> "$GITHUB_OUTPUT"
+          deployment_id="$(jq -er '(.deployment // .).id | select(type == "string" and startswith("dpl_"))' "$deployment")"
+          printf 'url=%s\nid=%s\n' "$deployment_url" "$deployment_id" >> "$GITHUB_OUTPUT"
           printf '### Vercel production deployment\n\n[Open Astro Guilds](%s)\n' "$deployment_url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify gameplay through Colyseus and the linked Redis
         env:
           ASTRO_DEPLOYMENT_URL: ${{ steps.vercel.outputs.url }}
+          ASTRO_DEPLOYMENT_ID: ${{ steps.vercel.outputs.id }}
         run: npm exec -- tsx scripts/smoke-colyseus.ts
