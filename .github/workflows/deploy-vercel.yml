@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           deployment="$RUNNER_TEMP/astro-vercel-deploy.json"
-          if ! npm exec --yes --package=vercel@68.7.0 -- vercel deploy --prod --yes --json --build-env NEXT_PUBLIC_ASTRO_TRANSPORT=colyseus --token "$VERCEL_TOKEN" > "$deployment"; then
+          if ! npm exec --yes --package=vercel@68.7.0 -- vercel deploy --prod --yes --json --project "$VERCEL_PROJECT_ID" --build-env NEXT_PUBLIC_ASTRO_TRANSPORT=colyseus --token "$VERCEL_TOKEN" > "$deployment"; then
             jq -r '.message // .error.message // empty' "$deployment" >&2
             exit 1
           fi
